@@ -48,6 +48,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'R6RenderRegressionTest failed.' }
         & $taskJava ('-Djava.library.path=' + $NativePath) -cp $taskClasspath R7CapeRenderRegressionTest (Join-Path $taskOutput 'render-previews')
         if ($LASTEXITCODE -ne 0) { throw 'R7CapeRenderRegressionTest failed.' }
+        & $taskJava ('-Djava.library.path=' + $NativePath) -cp $taskClasspath R8VisualRegressionTest (Join-Path $taskOutput 'render-previews')
+        if ($LASTEXITCODE -ne 0) { throw 'R8VisualRegressionTest failed.' }
         if ($env:OS -eq 'Windows_NT') {
             & $taskJava ('-Djava.library.path=' + $NativePath) '-Dmeow.test.nativeCamera=true' -cp $taskClasspath AimbotRegressionTest
             if ($LASTEXITCODE -ne 0) { throw 'Native camera event checks failed.' }

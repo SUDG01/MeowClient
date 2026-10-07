@@ -6,7 +6,7 @@ import cn.sux1ng.client.util.RenderState;
 import cn.sux1ng.client.targeting.TargetRules;
 import cn.sux1ng.client.value.ModeValue;
 import cn.sux1ng.client.value.NumberValue;
-import net.minecraft.client.gui.FontRenderer;
+import cn.sux1ng.client.ui.UiFont;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
@@ -22,7 +22,7 @@ import org.lwjgl.opengl.GL11;
 import java.awt.Color;
 
 public class NameTagMod extends Mod {
-    public ModeValue style = new ModeValue("Style", "Skeet", new String[]{"Skeet", "Outline", "Rect", "Clear"});
+    public ModeValue style = new ModeValue("Style", "Meow", new String[]{"Meow", "Skeet", "Outline", "Rect", "Clear"});
     public NumberValue scaleValue = new NumberValue("Size", 1.0, 0.5, 2.0, 0.1);
     public NumberValue heightValue = new NumberValue("Height", 0.3, -0.5, 1.0, 0.1);
     public NumberValue opacity = new NumberValue("Opacity", 100.0, 0.0, 255.0, 5.0)
@@ -50,7 +50,7 @@ public class NameTagMod extends Mod {
     }
 
     private void renderNameTag(EntityLivingBase entity, double x, double y, double z, float partialTicks) {
-        int health = Math.round(entity.getHealth());
+        int health = Float.isFinite(entity.getHealth()) ? Math.max(0, Math.round(entity.getHealth())) : 0;
         String hpColor = getHealthColor(health, entity.getMaxHealth());
 
         // --- 核心修改 1: 装备对比逻辑 ---
@@ -92,7 +92,7 @@ public class NameTagMod extends Mod {
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
 
-        FontRenderer font = mc.fontRendererObj;
+        UiFont font = UiFont.get();
         int width = font.getStringWidth(displayTag) / 2;
         int colorInt = getHealthColorInt(health, entity.getMaxHealth());
 
@@ -101,7 +101,11 @@ public class NameTagMod extends Mod {
         int bgColor = new Color(0, 0, 0, bgAlpha).getRGB();
         int blackColor = new Color(0, 0, 0, 255).getRGB();
 
-        if (currentStyle.equals("Skeet")) {
+        if (currentStyle.equals("Meow")) {
+            cn.sux1ng.client.util.DrawUtil.drawRoundedRect(-width-7,-5,width*2+14,22,7,
+                    cn.sux1ng.client.ui.MeowTheme.withAlpha(cn.sux1ng.client.ui.MeowTheme.current().surface,Math.max(40,bgAlpha)));
+        }
+        else if (currentStyle.equals("Skeet")) {
             drawRect(-width - 2, -2, width + 2, 10, bgColor);
             drawRect(-width - 2, -3, width + 2, -2, colorInt);
         }
@@ -117,12 +121,11 @@ public class NameTagMod extends Mod {
 
         drawRect(-width - 2, 10, width + 2, 12, 0x60000000);
 
-        float hpPercentage = entity.getHealth() / entity.getMaxHealth();
-        if (hpPercentage > 1) hpPercentage = 1;
+        float hpPercentage = entity.getMaxHealth() > 0 && Float.isFinite(entity.getMaxHealth()) ? Math.min(1, health / entity.getMaxHealth()) : 0;
 
         drawRect(-width - 2, 10, (int) (-width - 2 + ((width * 2 + 4) * hpPercentage)), 12, colorInt);
 
-        font.drawString(displayTag, -width, 0, -1);
+        font.drawString(displayTag, -width, 0, cn.sux1ng.client.ui.MeowTheme.current().text);
 
         GlStateManager.enableDepth();
         GlStateManager.depthMask(true);
@@ -161,11 +164,7 @@ public class NameTagMod extends Mod {
     }
 
     private int getHealthColorInt(float health, float maxHealth) {
-        float percentage = health / maxHealth;
-        if (percentage > 0.75) return new Color(0, 255, 0, 255).getRGB();
-        if (percentage > 0.5) return new Color(255, 255, 0, 255).getRGB();
-        if (percentage > 0.25) return new Color(255, 0, 0, 255).getRGB();
-        return new Color(139, 0, 0, 255).getRGB();
+        return cn.sux1ng.client.ui.MeowTheme.health(maxHealth > 0 ? health / maxHealth : 0);
     }
 
     public static void drawRect(int left, int top, int right, int bottom, int color) {

@@ -1,5 +1,7 @@
 package cn.sux1ng.client.gui;
 
+import cn.sux1ng.client.ui.UiFont;
+
 import cn.sux1ng.client.MeowClient;
 import cn.sux1ng.client.mod.Mod;
 import cn.sux1ng.client.ui.ClientLanguage;
@@ -27,7 +29,7 @@ public class KeyBindingsScreen extends GuiScreen {
     private int top() { return 16; }
     private int bottom() { return height - 44; }
     @Override public void initGui() {
-        search = new GuiTextField(0, fontRendererObj, left() + 14, top() + 29, panelWidth() - 28, 18);
+        search = new GuiTextField(0, mc.fontRendererObj, left() + 14, top() + 29, panelWidth() - 28, 18);
         search.setMaxStringLength(80);
         search.setEnableBackgroundDrawing(false);
         search.setTextColor(MeowTheme.current().text);
@@ -47,10 +49,10 @@ public class KeyBindingsScreen extends GuiScreen {
         MeowTheme.Palette theme = MeowTheme.current();
         MeowTheme.backdrop(width, height);
         MeowTheme.panel(left(), top(), panelWidth(), height - 32, 12);
-        fontRendererObj.drawStringWithShadow(ClientLanguage.ui("Key bindings"), left() + 14, top() + 12, theme.text);
+        UiFont.get().drawStringWithShadow(ClientLanguage.ui("Key bindings"), left() + 14, top() + 12, theme.text);
         DrawUtil.drawRoundedRect(left() + 9, top() + 25, panelWidth() - 18, 23, 7, theme.card);
         search.drawTextBox();
-        if (search.getText().isEmpty() && !search.isFocused()) fontRendererObj.drawString(ClientLanguage.ui("Search"), left() + 14, top() + 34, theme.muted);
+        if (search.getText().isEmpty() && !search.isFocused()) UiFont.get().drawString(ClientLanguage.ui("Search"), left() + 14, top() + 34, theme.muted);
         List<Mod> mods = modules();
         clamp();
         for (int row = 0; row < rows() && row + scroll < mods.size(); row++) {
@@ -59,17 +61,17 @@ public class KeyBindingsScreen extends GuiScreen {
             boolean hovered = mx >= left() + 9 && mx <= left() + panelWidth() - 9 && my >= y && my < y + 22;
             List<Mod> conflicts = KeyBindings.conflicts(mod, MeowClient.modManager.getMods());
             DrawUtil.drawRoundedRect(left() + 9, y, panelWidth() - 18, 22, 6, hovered ? theme.hover : theme.card);
-            fontRendererObj.drawStringWithShadow(fontRendererObj.trimStringToWidth(ClientLanguage.module(mod), panelWidth() - 190), left() + 16, y + 7, theme.text);
+            UiFont.get().drawStringWithShadow(UiFont.get().trimStringToWidth(ClientLanguage.module(mod), panelWidth() - 190), left() + 16, y + 7, theme.text);
             String key = capturing == mod ? ClientLanguage.ui("Press key...") : mod.getKey() == 0 ? ClientLanguage.ui("None") : Keyboard.getKeyName(mod.getKey());
-            fontRendererObj.drawStringWithShadow(key == null ? String.valueOf(mod.getKey()) : key,
+            UiFont.get().drawStringWithShadow(key == null ? String.valueOf(mod.getKey()) : key,
                     left() + panelWidth() - 169, y + 7, conflicts.isEmpty() ? theme.accent : 0xFFFF8D9B);
-            fontRendererObj.drawStringWithShadow(ClientLanguage.bindMode(mod.getBindMode()), left() + panelWidth() - 65, y + 7, theme.muted);
+            UiFont.get().drawStringWithShadow(ClientLanguage.bindMode(mod.getBindMode()), left() + panelWidth() - 65, y + 7, theme.muted);
             if (hovered && !conflicts.isEmpty()) {
                 StringBuilder text = new StringBuilder(ClientLanguage.ui("Conflict") + ": ");
                 for (int i = 0; i < conflicts.size(); i++) {
                     if (i > 0) text.append(", "); text.append(ClientLanguage.module(conflicts.get(i)));
                 }
-                fontRendererObj.drawStringWithShadow(fontRendererObj.trimStringToWidth(text.toString(), panelWidth() - 100), left() + 14, height - 30, 0xFFFF8D9B);
+                UiFont.get().drawStringWithShadow(UiFont.get().trimStringToWidth(text.toString(), panelWidth() - 100), left() + 14, height - 30, 0xFFFF8D9B);
             }
         }
         if (mods.size() > rows()) {
@@ -79,7 +81,7 @@ public class KeyBindingsScreen extends GuiScreen {
             DrawUtil.drawRoundedRect(left() + panelWidth() - 6, top() + 56 + offset, 2, thumb, 1, theme.accent);
         }
         DrawUtil.drawRoundedRect(left() + panelWidth() - 80, height - 39, 66, 23, 6, theme.card);
-        fontRendererObj.drawStringWithShadow(ClientLanguage.ui("Back"), left() + panelWidth() - 66, height - 31, theme.text);
+        UiFont.get().drawStringWithShadow(ClientLanguage.ui("Back"), left() + panelWidth() - 66, height - 31, theme.text);
     }
     @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
         if (button == 0 && mx >= left() + panelWidth() - 80 && mx < left() + panelWidth() - 14 && my >= height - 39 && my < height - 16) {

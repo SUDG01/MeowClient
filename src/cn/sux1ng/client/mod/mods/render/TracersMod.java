@@ -22,6 +22,7 @@ import java.nio.IntBuffer;
 
 /** Lines from the projected crosshair to selected entities, in any camera view. */
 public class TracersMod extends Mod {
+    public cn.sux1ng.client.value.BooleanValue themeColor = new cn.sux1ng.client.value.BooleanValue("ThemeColor", true);
     public NumberValue range = new NumberValue("Range", 50, 10, 200, 5);
     public NumberValue lineWidth = new NumberValue("LineWidth", 2.5, 1, 6, 0.5);
     public BooleanValue players = new BooleanValue("Players", true).setVisibility(() -> !TargetRules.isUnified());
@@ -36,7 +37,8 @@ public class TracersMod extends Mod {
 
     public TracersMod() {
         super("Tracers", Category.RENDER);
-        addValues(range, lineWidth, players, mobs, animals, lineColor);
+        lineColor.setVisibility(() -> !themeColor.getValue());
+        addValues(themeColor, range, lineWidth, players, mobs, animals, lineColor);
     }
 
     @Override
@@ -52,9 +54,10 @@ public class TracersMod extends Mod {
 
         RenderManager rm = mc.getRenderManager();
         double rangeSq = range.getValue() * range.getValue();
-        Color color = lineColor.getColor();
+        Color color = cn.sux1ng.client.ui.MeowTheme.effect(lineColor.getColor(), themeColor.getValue(), 0);
         try (RenderState state = RenderState.capture()) {
             RenderState.setupWorldEffect();
+            GL11.glEnable(GL11.GL_LINE_SMOOTH);
             GL11.glLineWidth(lineWidth.getValue().floatValue());
             WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
             wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
@@ -64,7 +67,7 @@ public class TracersMod extends Mod {
                 double x = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partialTicks - rm.renderPosX;
                 double y = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks - rm.renderPosY + entity.height / 2;
                 double z = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partialTicks - rm.renderPosZ;
-                vertex(wr, start.get(0), start.get(1), start.get(2), color, 0.95f);
+                vertex(wr, start.get(0), start.get(1), start.get(2), color, 0.45f);
                 vertex(wr, x, y, z, color, 0.8f);
             }
             Tessellator.getInstance().draw();

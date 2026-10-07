@@ -23,6 +23,8 @@ import java.util.function.LongSupplier;
 
 /** Expanding annuli at the takeoff position of actual player jumps. */
 public class JumpEffectMod extends Mod {
+    public cn.sux1ng.client.value.BooleanValue themeColor = new cn.sux1ng.client.value.BooleanValue("ThemeColor", true);
+    public cn.sux1ng.client.value.ModeValue effect=new cn.sux1ng.client.value.ModeValue("Effect","Petals",new String[]{"Ring","Petals"});
     public NumberValue ringCount = new NumberValue("Rings", 3, 1, 8, 1);
     public NumberValue duration = new NumberValue("Duration", 1000, 200, 3000, 100);
     public ColorValue ringColor = new ColorValue("Color", new Color(255, 183, 178));
@@ -35,8 +37,9 @@ public class JumpEffectMod extends Mod {
 
     public JumpEffectMod(LongSupplier clock) {
         super("JumpEffect", Category.RENDER);
+        ringColor.setVisibility(() -> !themeColor.getValue());
         this.clock = Objects.requireNonNull(clock, "clock");
-        addValues(ringCount, duration, ringColor);
+        addValues(effect, themeColor, ringCount, duration, ringColor);
     }
 
     @Override public void enable() { clear(); }
@@ -70,7 +73,7 @@ public class JumpEffectMod extends Mod {
         rings.removeIf(ring -> now - ring.startTime >= maxAge);
         if (rings.isEmpty()) return;
         RenderManager rm = mc.getRenderManager();
-        Color color = ringColor.getColor();
+        Color color = cn.sux1ng.client.ui.MeowTheme.effect(ringColor.getColor(), themeColor.getValue(), 0);
         try (RenderState state = RenderState.capture()) {
             RenderState.setupWorldEffect();
             for (JumpRing ring : rings) {
@@ -79,7 +82,8 @@ public class JumpEffectMod extends Mod {
                 float radius = 0.2f + (1 - (1 - progress) * (1 - progress)) * 2.3f;
                 float alpha = (1 - progress) * color.getAlpha() / 255f;
                 drawRing(ring, rm, color, radius, 0.18f, alpha * 0.16f);
-                drawRing(ring, rm, color, radius, 0.065f, alpha);
+                drawRing(ring, rm, color, radius, 0.035f, alpha);
+                if(effect.is("Petals")) petals(ring,rm,color,radius,progress,alpha);
             }
         }
     }
@@ -94,6 +98,27 @@ public class JumpEffectMod extends Mod {
                 wr.pos(ring.x - rm.renderPosX + Math.cos(angle) * r, ring.y - rm.renderPosY,
                                 ring.z - rm.renderPosZ + Math.sin(angle) * r)
                         .color(color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f, alpha).endVertex();
+            }
+        }
+        Tessellator.getInstance().draw();
+    }
+
+    private void petals(JumpRing ring,RenderManager rm,Color color,float radius,float progress,float alpha) {
+        WorldRenderer wr=Tessellator.getInstance().getWorldRenderer();
+        wr.begin(GL11.GL_TRIANGLES,DefaultVertexFormats.POSITION_COLOR);
+        double size=.10*(1-progress)+.025;
+        for(int i=0;i<8;i++) {
+            double angle=i*Math.PI/4+progress*.35;
+            double x=ring.x-rm.renderPosX+Math.cos(angle)*radius,z=ring.z-rm.renderPosZ+Math.sin(angle)*radius;
+            double[][] points={{0,-size*1.8},{size*.65,0},{0,size*1.8},{-size*.65,0}};
+            for(int j=0;j<4;j++) {
+                wr.pos(x,ring.y-rm.renderPosY+.003,z).color(color.getRed()/255f,color.getGreen()/255f,color.getBlue()/255f,alpha*.8f).endVertex();
+                for(int k=0;k<2;k++) {
+                    double[] p=points[(j+k)%4];
+                    wr.pos(x+p[0]*Math.cos(angle)-p[1]*Math.sin(angle),ring.y-rm.renderPosY+.003,
+                            z+p[0]*Math.sin(angle)+p[1]*Math.cos(angle))
+                            .color(color.getRed()/255f,color.getGreen()/255f,color.getBlue()/255f,alpha*.1f).endVertex();
+                }
             }
         }
         Tessellator.getInstance().draw();

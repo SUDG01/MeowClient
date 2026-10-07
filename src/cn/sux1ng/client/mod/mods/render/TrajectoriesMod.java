@@ -20,6 +20,7 @@ import org.lwjgl.opengl.GL11;
 import java.awt.Color;
 
 public class TrajectoriesMod extends Mod {
+    public cn.sux1ng.client.value.BooleanValue themeColor = new cn.sux1ng.client.value.BooleanValue("ThemeColor", true);
     public BooleanValue idleBow = new BooleanValue("IdleBow", true);
     public BooleanValue landing = new BooleanValue("Landing", true);
     public NumberValue lineWidth = new NumberValue("LineWidth", 2.5, 1, 6, 0.5);
@@ -27,7 +28,8 @@ public class TrajectoriesMod extends Mod {
 
     public TrajectoriesMod() {
         super("Trajectories", Category.RENDER);
-        addValues(idleBow, landing, lineWidth, color);
+        color.setVisibility(() -> !themeColor.getValue());
+        addValues(themeColor, idleBow, landing, lineWidth, color);
     }
 
     public ProjectilePrediction.Result predict(float partialTicks) {
@@ -79,28 +81,42 @@ public class TrajectoriesMod extends Mod {
         ProjectilePrediction.Result result = predict(partialTicks);
         if (result == null || result.points.size() < 2) return;
         RenderManager rm = mc.getRenderManager();
-        Color c = color.getColor();
+        Color c = cn.sux1ng.client.ui.MeowTheme.effect(color.getColor(), themeColor.getValue(), 0);
         try (RenderState state = RenderState.capture()) {
             RenderState.setupWorldEffect();
-            GL11.glLineWidth(lineWidth.getValue().floatValue());
+            GL11.glEnable(GL11.GL_LINE_SMOOTH);
             WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
-            wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
-            for (Vec3 point : result.points) {
-                wr.pos(point.xCoord - rm.renderPosX, point.yCoord - rm.renderPosY, point.zCoord - rm.renderPosZ)
-                        .color(c.getRed() / 255f, c.getGreen() / 255f, c.getBlue() / 255f, c.getAlpha() / 255f).endVertex();
+            for(int pass=0;pass<2;pass++) {
+                GL11.glLineWidth(lineWidth.getValue().floatValue()+(pass==0?2:0));
+                wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+                for(int i=0;i<result.points.size();i++) {
+                    Vec3 point=result.points.get(i);
+                    float opacity=(pass==0?.14f:.9f)*c.getAlpha()/255f;
+                    java.awt.Color tint=cn.sux1ng.client.ui.MeowTheme.effect(c,themeColor.getValue(),i*.03);
+                    wr.pos(point.xCoord-rm.renderPosX,point.yCoord-rm.renderPosY,point.zCoord-rm.renderPosZ)
+                            .color(tint.getRed()/255f,tint.getGreen()/255f,tint.getBlue()/255f,opacity).endVertex();
+                }
+                Tessellator.getInstance().draw();
             }
-            Tessellator.getInstance().draw();
             if (landing.getValue() && result.hit != null) {
                 Vec3 hit = result.hit.hitVec;
                 GlStateManager.translate(hit.xCoord - rm.renderPosX, hit.yCoord - rm.renderPosY, hit.zCoord - rm.renderPosZ);
                 EnumFacing face = result.hit.sideHit;
                 if (face == EnumFacing.NORTH || face == EnumFacing.SOUTH) GlStateManager.rotate(90, 1, 0, 0);
                 if (face == EnumFacing.EAST || face == EnumFacing.WEST) GlStateManager.rotate(90, 0, 0, 1);
+                GL11.glLineWidth(2);
                 wr.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION_COLOR);
                 for (int i = 0; i < 40; i++) {
                     double angle = Math.PI * 2 * i / 40;
                     wr.pos(Math.cos(angle) * 0.22, 0.015, Math.sin(angle) * 0.22)
                             .color(c.getRed() / 255f, c.getGreen() / 255f, c.getBlue() / 255f, c.getAlpha() / 255f).endVertex();
+                }
+                Tessellator.getInstance().draw();
+                wr.begin(GL11.GL_TRIANGLE_FAN,DefaultVertexFormats.POSITION_COLOR);
+                wr.pos(0,.016,0).color(c.getRed()/255f,c.getGreen()/255f,c.getBlue()/255f,.22f*c.getAlpha()/255f).endVertex();
+                for(int i=0;i<=40;i++) {
+                    double angle=Math.PI*2*i/40;
+                    wr.pos(Math.cos(angle)*.22,.016,Math.sin(angle)*.22).color(c.getRed()/255f,c.getGreen()/255f,c.getBlue()/255f,0f).endVertex();
                 }
                 Tessellator.getInstance().draw();
             }

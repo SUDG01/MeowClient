@@ -34,6 +34,7 @@ public class ArmorHUDMod extends Mod {
 
     @Override
     public void draw() {
+        if(mc.thePlayer==null) return;
         // 1. 获取屏幕缩放，确保渲染比例正确
         ScaledResolution sr = new ScaledResolution(mc);
 
@@ -57,39 +58,25 @@ public class ArmorHUDMod extends Mod {
         // 如果没穿装备也没拿东西，直接不画
         if (itemsToRender.isEmpty()) return;
 
-        // 3. 开始绘制
-        GL11.glPushMatrix();
-
-        // 开启物品渲染所需的标准光照 (否则物品会黑黑的)
-        RenderHelper.enableGUIStandardItemLighting();
-
-        float currentX = x.getValue().floatValue();
-        float currentY = y.getValue().floatValue();
-
-        // 物品之间的间距
-        int spacing = 18;
-
-        for (ItemStack stack : itemsToRender) {
-            // A. 绘制物品图标
-            mc.getRenderItem().renderItemAndEffectIntoGUI(stack, (int)currentX, (int)currentY);
-
-            // B. 绘制物品覆盖层 (数量、耐久条)
-            mc.getRenderItem().renderItemOverlays(mc.fontRendererObj, stack, (int)currentX, (int)currentY);
-
-            // C. 移动坐标，为下一个物品腾位置
-            if (mode.is("Horizontal")) {
-                currentX += spacing; // 横向移动
-            } else {
-                currentY += spacing; // 纵向移动
+        float left=x.getValue().floatValue(),top=y.getValue().floatValue();
+        cn.sux1ng.client.ui.MeowTheme.Palette theme=cn.sux1ng.client.ui.MeowTheme.current();
+        try(cn.sux1ng.client.util.RenderState state=cn.sux1ng.client.util.RenderState.capture()) {
+            for(int i=0;i<itemsToRender.size();i++) {
+                ItemStack stack=itemsToRender.get(i);
+                int slotX=(int)left+(mode.is("Horizontal")?i*26:0);
+                int slotY=(int)top+(mode.is("Horizontal")?0:i*32);
+                cn.sux1ng.client.util.DrawUtil.drawRoundedRect(slotX,slotY,24,30,6,theme.surface);
+                RenderHelper.enableGUIStandardItemLighting();
+                GlStateManager.enableDepth();
+                mc.getRenderItem().renderItemAndEffectIntoGUI(stack,slotX+4,slotY+3);
+                mc.getRenderItem().renderItemOverlays(mc.fontRendererObj,stack,slotX+4,slotY+3);
+                RenderHelper.disableStandardItemLighting();
+                GlStateManager.disableDepth();
+                if(stack.isItemStackDamageable()) {
+                    double ratio=stack.getMaxDamage()<=0?0:1-stack.getItemDamage()/(double)stack.getMaxDamage();
+                    cn.sux1ng.client.ui.MeowTheme.progress(slotX+4,slotY+25,16,2,ratio,cn.sux1ng.client.ui.MeowTheme.health(ratio));
+                } else cn.sux1ng.client.util.DrawUtil.drawCircle(slotX+12,slotY+26,1,theme.muted);
             }
         }
-
-        // 关闭光照，恢复状态
-        RenderHelper.disableStandardItemLighting();
-        GlStateManager.enableAlpha();
-        GlStateManager.disableBlend();
-        GlStateManager.disableLighting();
-
-        GL11.glPopMatrix();
     }
 }

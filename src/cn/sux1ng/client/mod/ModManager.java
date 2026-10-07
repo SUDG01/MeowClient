@@ -137,6 +137,7 @@ public class ModManager {
         mods.add(new AutoToolMod());
         mods.add(new NameTagMod());
         mods.add(new ClickGUIMod());
+        mods.add(new BetterFontMod());
         mods.add(new AutoClickerMod());
         mods.add(new NoJumpDelayMod());
         mods.add(new EagleMod());

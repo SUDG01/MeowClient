@@ -1,5 +1,7 @@
 package cn.sux1ng.client.mod.mods.render;
 
+import cn.sux1ng.client.ui.UiFont;
+
 import cn.sux1ng.client.events.EventTarget;
 import cn.sux1ng.client.events.impl.AttackEvent;
 import cn.sux1ng.client.mod.Category;
@@ -105,7 +107,7 @@ public class DamageParticlesMod extends Mod {
             for (DamageParticle particle : particles) {
                 float progress = Math.max(0, (now - particle.startTime) / (float) maxAge);
                 int alpha = (int) ((1 - progress) * color.getAlpha());
-                // Vanilla FontRenderer interprets tiny alpha values as fully opaque.
+                // Vanilla font fallback interprets tiny alpha values as fully opaque.
                 if (alpha < 5) continue;
                 GlStateManager.pushMatrix();
                 GlStateManager.translate(particle.x - rm.renderPosX,
@@ -115,7 +117,7 @@ public class DamageParticlesMod extends Mod {
                 float scale = fontSize.getValue().floatValue() * 0.02f;
                 GlStateManager.scale(-scale, -scale, scale);
                 String text = (particle.estimated ? "~" : "") + format.format(particle.value);
-                mc.fontRendererObj.drawStringWithShadow(text, -mc.fontRendererObj.getStringWidth(text) / 2f, 0,
+                UiFont.get().drawStringWithShadow(text, -UiFont.get().getStringWidth(text) / 2f, 0,
                         new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha).getRGB());
                 GlStateManager.popMatrix();
             }

@@ -1,422 +1,147 @@
 package cn.sux1ng.client.gui.csgo;
 
 import cn.sux1ng.client.MeowClient;
-import cn.sux1ng.client.gui.ClientSettingsScreen;
-import cn.sux1ng.client.gui.SkinAvatar;
+import cn.sux1ng.client.gui.*;
 import cn.sux1ng.client.mod.Category;
 import cn.sux1ng.client.mod.Mod;
 import cn.sux1ng.client.mod.mods.draw.ClickGUIMod;
-import cn.sux1ng.client.ui.ClientLanguage;
-import cn.sux1ng.client.ui.MeowTheme;
+import cn.sux1ng.client.ui.*;
 import cn.sux1ng.client.util.DrawUtil;
-import cn.sux1ng.client.value.BooleanValue;
-import cn.sux1ng.client.value.ColorValue;
-import cn.sux1ng.client.value.ModeValue;
-import cn.sux1ng.client.value.NumberValue;
-import cn.sux1ng.client.value.TextValue;
-import cn.sux1ng.client.value.Value;
-import cn.sux1ng.client.value.ValueGroup;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.ScaledResolution;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
-
 import java.io.IOException;
+import java.util.*;
 import java.util.List;
 
+/** Compact three-column client window. Saved module/config keys remain compatible with R7. */
 public class CSGOGui extends GuiScreen {
+    private int x,y,w,h,side,listWidth,scroll;
+    private Category category=Category.COMBAT;
+    private Mod selected;
+    private String search="";
+    private boolean typing,dragging;
+    private int dragX,dragY;
+    private final ModuleSettings settings=new ModuleSettings();
 
-    private int x = 100, y = 100;
-    private int width = 480, height = 334;
-    private int sidebarWidth = 96;
-    private int moduleListWidth = 142;
-    private boolean positioned;
+    @Override public void initGui() {
+        w=Math.min(600,width-20); h=Math.min(370,height-20);
+        side=w<420?66:92; listWidth=w<420?100:154;
+        x=(width-w)/2; y=(height-h)/2;
+        ensureSelection();
+    }
+    private List<Mod> modules() {
+        List<Mod> result=new ArrayList<>();
+        String query=search.trim().toLowerCase(Locale.ROOT);
+        for(Mod mod:MeowClient.modManager.getMods()) {
+            if(query.isEmpty()?mod.getCategory()==category:
+                mod.getName().toLowerCase(Locale.ROOT).contains(query)||ClientLanguage.module(mod).toLowerCase(Locale.ROOT).contains(query)) result.add(mod);
+        }
+        return result;
+    }
+    private void ensureSelection() {
+        List<Mod> mods=modules();
+        if(!mods.contains(selected)) selected=mods.isEmpty()?null:mods.get(0);
+        settings.select(selected);
+    }
+    private int step() { return Math.max(16,Math.min(29,(h-99)/Category.values().length)); }
+    private void settingsLayout() { settings.layout(x+side+listWidth+12,y+80,w-side-listWidth-24,h-94); }
+    @Override public void drawScreen(int mx,int my,float partialTicks) {
+        if(dragging) { x=Math.max(6,Math.min(width-w-6,mx-dragX)); y=Math.max(6,Math.min(height-h-6,my-dragY)); }
+        MeowTheme.Palette p=MeowTheme.current(); UiFont f=UiFont.get();
+        MeowTheme.backdrop(width,height);
+        MeowTheme.panel(x,y,w,h,12);
+        DrawUtil.drawRoundedRect(x+5,y+5,side-5,h-10,9,p.sidebar);
+        f.drawString("MeowClient",x+8,y+16,p.text);
+        if(side>=90) f.drawString(MeowClient.VERSION,x+12,y+30,p.muted);
+        int cy=y+53;
+        for(Category entry:Category.values()) {
+            boolean active=category==entry&&search.isEmpty();
+            boolean hover=hit(mx,my,x+7,cy-3,side-12,step()-2);
+            if(active||hover) DrawUtil.drawRoundedRect(x+7,cy-3,side-12,step()-2,6,active?p.accentSoft:p.card);
+            ClientIcons.category(entry,x+18,cy+5,active?p.accent:p.muted);
+            f.drawString(f.trimStringToWidth(ClientLanguage.category(entry),side-37),x+30,cy+1,active?p.text:p.muted);
+            cy+=step();
+        }
+        int avatarX=x+side/2,avatarY=y+h-27;
+        SkinAvatar.draw(mc,avatarX,avatarY,14,SkinAvatar.hit(mx,my,avatarX,avatarY,15));
 
-    private Category currentCategory = Category.COMBAT;
-    private Mod currentMod = null;
-    private boolean dragging = false;
-    private int dragX, dragY;
-    private String searchText = "";
-    private boolean typingSearch = false;
-    private boolean bindingKey = false;
-    private TextValue editingText;
-    private int settingsScroll;
-
-    @Override
-    public void initGui() {
-        width = Math.min(480, Math.max(300, super.width - 16));
-        height = Math.min(334, Math.max(210, super.height - 16));
-        sidebarWidth = Math.min(96, Math.max(72, width / 5));
-        moduleListWidth = Math.min(142, Math.max(116, width / 3));
-        if (!positioned) {
-            x = Math.max(8, (super.width - width) / 2);
-            y = Math.max(8, (super.height - height) / 2);
-            positioned = true;
+        int listX=x+side+9;
+        DrawUtil.drawRoundedRect(listX,y+12,listWidth-16,27,8,typing?p.hover:p.card);
+        ClientIcons.search(listX+12,y+25,p.muted);
+        String query=search.isEmpty()&&!typing?ClientLanguage.ui("Search"):search+(typing?"|":"");
+        f.drawString(f.trimStringToWidth(query,listWidth-46),listX+25,y+22,search.isEmpty()?p.muted:p.text);
+        List<Mod> mods=modules();
+        int visible=h-57;
+        scroll=Math.max(0,Math.min(scroll,Math.max(0,mods.size()*30-visible)));
+        if(selected!=null)settingsLayout();
+        if(Mouse.isCreated()) {
+            int wheel=Mouse.getDWheel();
+            if(hit(mx,my,listX,y+47,listWidth-12,visible)) scroll=Math.max(0,Math.min(Math.max(0,mods.size()*30-visible),scroll-Integer.signum(wheel)*30));
+            else if(hit(mx,my,x+side+listWidth,y+80,w-side-listWidth,h-94)) settings.wheel(wheel);
+        }
+        try(UiClip clip=new UiClip(listX,y+47,listWidth-12,visible)) {
+            for(int i=0;i<mods.size();i++) {
+                Mod mod=mods.get(i);int top=y+47+i*30-scroll;
+                if(top+28<y+47||top>y+h-10) continue;
+                boolean hover=hit(mx,my,listX,top,listWidth-18,27);
+                DrawUtil.drawRoundedRect(listX,top,listWidth-18,27,7,selected==mod?p.accentSoft:hover?p.hover:p.card);
+                if(selected==mod) DrawUtil.drawRoundedRect(listX+1,top+8,2,11,1,p.accent);
+                f.drawString(f.trimStringToWidth(ClientLanguage.module(mod),listWidth-53),listX+8,top+9,mod.isEnable()?p.text:p.muted);
+                DrawUtil.drawCircle(listX+listWidth-31,top+13,4,mod.isEnable()?p.accent:p.outline);
+            }
+        }
+        MeowTheme.scrollbar(x+side+listWidth-3,y+47,visible,mods.size()*30,scroll);
+        int detailX=x+side+listWidth+12,detailW=w-side-listWidth-24;
+        if(selected!=null) {
+            ClientIcons.category(selected.getCategory(),detailX+7,y+25,p.accent);
+            f.drawString(f.trimStringToWidth(ClientLanguage.module(selected),Math.max(20,detailW-28)),detailX+20,y+21,p.text);
+            DrawUtil.drawRoundedRect(detailX,y+45,detailW,26,7,p.card);
+            f.drawString(ClientLanguage.ui(selected.isEnable()?"Enabled":"Disabled"),detailX+8,y+54,p.muted);
+            MeowTheme.toggle(detailX+detailW-32,y+52,selected.isEnable());
+            settingsLayout();settings.draw(mx,my);
         } else {
-            x = Math.max(8, Math.min(super.width - width - 8, x));
-            y = Math.max(8, Math.min(super.height - height - 8, y));
+            f.drawString(ClientLanguage.ui("No results"),detailX,y+55,p.muted);
         }
+        super.drawScreen(mx,my,partialTicks);
     }
-
-    @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        MeowTheme.Palette theme = MeowTheme.current();
-        int ACCENT = theme.accent;
-        int TEXT = theme.text;
-        int TEXT_DIS = theme.muted;
-        MeowTheme.backdrop(super.width, super.height);
-
-        int radius = 12;
-        MeowTheme.panel(x, y, width, height, radius);
-        DrawUtil.drawRoundedRect(x + 4, y + 4, sidebarWidth - 4, height - 8, 9, theme.sidebar);
-
-        int lineCol = theme.outline;
-        DrawUtil.drawRect(x + sidebarWidth, y + radius, 1, height - radius * 2, lineCol);
-        DrawUtil.drawRect(x + sidebarWidth + moduleListWidth, y + radius + 5, 1, height - radius * 2 - 10, lineCol);
-
-        DrawUtil.drawGradientHorizontal(x + radius, y + 3, width - radius * 2, 3,
-                ACCENT, theme.secondary);
-        fontRendererObj.drawStringWithShadow(MeowClient.NAME, x + 11, y + 12, TEXT);
-
-        // 2. 分类列表
-        int catY = y + 40;
-        for (Category category : Category.values()) {
-            boolean selected = category == currentCategory;
-            if (selected) {
-                DrawUtil.drawRoundedRect(x + 8, catY - 5, sidebarWidth - 14, 19, 6, theme.card);
-                DrawUtil.drawRoundedRect(x + 9, catY - 2, 3, 12, 2, ACCENT);
-            }
-            fontRendererObj.drawString(ClientLanguage.category(category), x + 20, catY,
-                    selected ? TEXT : TEXT_DIS);
-            catY += categoryStep();
+    @Override public void mouseClicked(int mx,int my,int button) throws IOException {
+        settings.blur();
+        if(button==0&&SkinAvatar.hit(mx,my,x+side/2,y+h-27,15)) { mc.displayGuiScreen(new ClientSettingsScreen(this));return; }
+        if(hit(mx,my,x+side+9,y+12,listWidth-16,27)) { typing=true;return; }
+        typing=false;
+        int cy=y+53;
+        for(Category entry:Category.values()) {
+            if(hit(mx,my,x+7,cy-3,side-12,step()-2)) { category=entry;search="";scroll=0;ensureSelection();return; } cy+=step();
         }
-
-        int avatarX = x + sidebarWidth / 2;
-        int avatarY = y + height - 42;
-        boolean avatarHover = SkinAvatar.hit(mouseX, mouseY, avatarX, avatarY, 15)
-                || hit(mouseX, mouseY, x + 8, y + height - 25, sidebarWidth - 14, 22);
-        SkinAvatar.draw(mc, avatarX, avatarY, 15, avatarHover);
-        String settingsLabel = ClientLanguage.ui("Settings");
-        fontRendererObj.drawString(settingsLabel,
-                avatarX - fontRendererObj.getStringWidth(settingsLabel) / 2,
-                y + height - 17, avatarHover ? ACCENT : TEXT_DIS);
-
-        // 3. 搜索框
-        int searchY = y + 15;
-        DrawUtil.drawRoundedRect(x + sidebarWidth + 6, searchY - 5, moduleListWidth - 12, 18, 6, theme.card);
-        String searchDisplay = searchText.isEmpty() ? ClientLanguage.ui("Search") + "..." : searchText;
-        fontRendererObj.drawString(searchDisplay, x + sidebarWidth + 10, searchY - 3,
-                searchText.isEmpty() ? TEXT_DIS : TEXT);
-
-        // 4. 模块列表（按搜索过滤）
-        List<Mod> mods = MeowClient.modManager.getByCategory(currentCategory);
-        int modX = x + sidebarWidth + 10;
-        int modY = searchY + 16;
-        if (mods != null) {
-            for (Mod mod : mods) {
-                // 搜索过滤
-                if (!matchesSearch(mod)) {
-                    continue;
-                }
-                if (mod == currentMod) {
-                    DrawUtil.drawRoundedRect(x + sidebarWidth + 5, modY - 5,
-                            moduleListWidth - 10, 18, 6, theme.card);
-                }
-                fontRendererObj.drawString(fontRendererObj.trimStringToWidth(ClientLanguage.module(mod),
-                        moduleListWidth - 36), modX, modY, mod.isEnable() ? TEXT : TEXT_DIS);
-                // 启用指示器 → 实心圆
-                if (mod.isEnable()) {
-                    DrawUtil.drawCircle(x + sidebarWidth + moduleListWidth - 13, modY + 4, 3, ACCENT);
-                }
-                modY += 20;
-            }
-        }
-
-        // 4. 设置区域
-        int settingX = x + sidebarWidth + moduleListWidth + 20;
-        if (currentMod != null) {
-            fontRendererObj.drawString(fontRendererObj.trimStringToWidth(
-                    ClientLanguage.module(currentMod) + " · " + ClientLanguage.ui("Settings"),
-                    settingsWidth()), settingX, y + 12, TEXT);
-            DrawUtil.drawRoundedRect(settingX, y + 27, 90, 2, 1, ACCENT);
-            int maxScroll = Math.max(0, settingsContentHeight() - (height - 43));
-            if (inSettingsArea(mouseX, mouseY)) {
-                int wheel = Mouse.getDWheel();
-                if (wheel != 0) settingsScroll -= Integer.signum(wheel) * 18;
-            }
-            settingsScroll = Math.max(0, Math.min(maxScroll, settingsScroll));
-            ScaledResolution resolution = new ScaledResolution(mc);
-            int scale = resolution.getScaleFactor();
-            GL11.glEnable(GL11.GL_SCISSOR_TEST);
-            GL11.glScissor((settingX - 4) * scale,
-                    (resolution.getScaledHeight() - (y + height - 8)) * scale,
-                    (width - (settingX - x) - 4) * scale, (height - 38) * scale);
-            drawSettings(settingX, y + 35 - settingsScroll, mouseX, mouseY, TEXT, ACCENT);
-            GL11.glDisable(GL11.GL_SCISSOR_TEST);
-        } else {
-            fontRendererObj.drawString(ClientLanguage.ui("Select a module"),
-                    settingX, y + height / 2 - 10, TEXT_DIS);
-        }
-
-        if (dragging) {
-            x = Math.max(8, Math.min(super.width - width - 8, mouseX - dragX));
-            y = Math.max(8, Math.min(super.height - height - 8, mouseY - dragY));
-        }
-        super.drawScreen(mouseX, mouseY, partialTicks);
-    }
-
-    @Override
-    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-        editingText = null;
-        bindingKey = false;
-        if (mouseButton == 0 && (SkinAvatar.hit(mouseX, mouseY,
-                x + sidebarWidth / 2, y + height - 42, 15)
-                || hit(mouseX, mouseY, x + 8, y + height - 25, sidebarWidth - 14, 22))) {
-            mc.displayGuiScreen(new ClientSettingsScreen(this));
-            return;
-        }
-        if (mouseX >= x + sidebarWidth + 5 && mouseX <= x + sidebarWidth + moduleListWidth - 5
-                && mouseY >= y + 11 && mouseY <= y + 29) {
-            typingSearch = true;
-            return;
-        }
-        if (mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + 20) {
-            dragging = true; dragX = mouseX - x; dragY = mouseY - y; return;
-        }
-        int catY = y + 40;
-        for (Category category : Category.values()) {
-            if (mouseX >= x && mouseX <= x + sidebarWidth && mouseY >= catY - 5 && mouseY <= catY + 15) {
-                currentCategory = category; currentMod = null; settingsScroll = 0; return;
-            }
-            catY += categoryStep();
-        }
-        typingSearch = false;
-        List<Mod> mods = MeowClient.modManager.getByCategory(currentCategory);
-        int modX = x + sidebarWidth + 10;
-        int modY = y + 33;  // offset for search box
-        if (mods != null) {
-            for (Mod mod : mods) {
-                if (!matchesSearch(mod)) {
-                    continue;
-                }
-                if (mouseX >= modX && mouseX <= modX + moduleListWidth - 20 && mouseY >= modY - 4 && mouseY <= modY + 12) {
-                    if (mouseButton == 0 && !(mod instanceof ClickGUIMod)) mod.setEnable(!mod.isEnable());
-                    else if (mouseButton == 1) { currentMod = mod; settingsScroll = 0; }
-                    return;
-                }
-                modY += 20;
-            }
-        }
-        if (currentMod != null && inSettingsArea(mouseX, mouseY)) {
-            int settingX = x + sidebarWidth + moduleListWidth + 20;
-            int settingY = y + 35 - settingsScroll;
-            if (hit(mouseX, mouseY, settingX, settingY, settingsWidth(), 16) && mouseButton == 0) {
-                bindingKey = true;
-                return;
-            }
-            settingY += 18;
-            if (hit(mouseX, mouseY, settingX, settingY, settingsWidth(), 16) && mouseButton == 0) {
-                Mod.BindMode[] modes = Mod.BindMode.values();
-                currentMod.setBindMode(modes[(currentMod.getBindMode().ordinal() + 1) % modes.length]);
-                return;
-            }
-            settingY += 18;
-            for (Value<?> value : currentMod.getValues()) {
-                if (!value.isVisible()) continue;
-                settingY = clickValue(value, settingX, settingY, mouseX, mouseY, mouseButton);
-            }
-        }
-    }
-
-    @Override
-    public void mouseReleased(int mouseX, int mouseY, int state) { dragging = false; }
-
-    @Override
-    protected void keyTyped(char typedChar, int keyCode) throws IOException {
-        if (bindingKey && currentMod != null) {
-            currentMod.setKey(keyCode == Keyboard.KEY_ESCAPE || keyCode == Keyboard.KEY_DELETE ? 0 : keyCode);
-            bindingKey = false;
-            return;
-        }
-        if (editingText != null) {
-            if (keyCode == Keyboard.KEY_ESCAPE || keyCode == Keyboard.KEY_RETURN) {
-                editingText = null;
-            } else if (keyCode == Keyboard.KEY_BACK) {
-                String value = editingText.getValue();
-                if (!value.isEmpty()) editingText.setValue(value.substring(0, value.length() - 1));
-            } else if (typedChar >= 32 && typedChar != 127 && editingText.getValue().length() < 80) {
-                editingText.setValue(editingText.getValue() + typedChar);
+        if(button==0&&hit(mx,my,x,y,w,40)) { dragging=true;dragX=mx-x;dragY=my-y;return; }
+        if(hit(mx,my,x+side+9,y+47,listWidth-18,h-57)) {
+            int index=(my-y-47+scroll)/30;
+            List<Mod> mods=modules();
+            if(index<mods.size()) {
+                selected=mods.get(index);settings.select(selected);
+                if(button==1||mx>=x+side+listWidth-35) toggle(selected);
             }
             return;
         }
-        if (typingSearch) {
-            if (keyCode == Keyboard.KEY_BACK || keyCode == Keyboard.KEY_DELETE) {
-                if (!searchText.isEmpty()) searchText = searchText.substring(0, searchText.length() - 1);
-            } else if (keyCode == Keyboard.KEY_ESCAPE) {
-                searchText = "";
-                typingSearch = false;
-            } else if (typedChar >= 32 && typedChar != 127 && searchText.length() < 40) {
-                searchText += typedChar;
-            }
-            return;
-        }
-        super.keyTyped(typedChar, keyCode);
+        int detailX=x+side+listWidth+12,detailW=w-side-listWidth-24;
+        if(button==0&&selected!=null&&hit(mx,my,detailX,y+45,detailW,26)) { toggle(selected);return; }
+        settingsLayout();settings.click(mx,my,button);
     }
-
-    private void drawSettings(int settingX, int settingY, int mouseX, int mouseY, int textColor, int accent) {
-        String key = bindingKey ? ClientLanguage.ui("Press key...") : Keyboard.getKeyName(currentMod.getKey());
-        fontRendererObj.drawString(fontRendererObj.trimStringToWidth(
-                ClientLanguage.ui("Key") + ": " + key, settingsWidth()), settingX, settingY, textColor);
-        settingY += 18;
-        fontRendererObj.drawString(fontRendererObj.trimStringToWidth(
-                ClientLanguage.ui("Bind") + ": " + ClientLanguage.bindMode(currentMod.getBindMode()),
-                settingsWidth()), settingX, settingY, accent);
-        settingY += 18;
-        for (Value<?> value : currentMod.getValues()) {
-            if (value.isVisible()) settingY = drawValue(value, settingX, settingY, mouseX, mouseY, textColor, accent);
+    private void toggle(Mod mod) { if(!(mod instanceof ClickGUIMod)) mod.setEnable(!mod.isEnable()); }
+    @Override public void mouseReleased(int mx,int my,int state) { dragging=false;settings.release(); }
+    @Override protected void keyTyped(char c,int key) throws IOException {
+        if(settings.key(c,key)) return;
+        if(typing) {
+            if(key==Keyboard.KEY_ESCAPE||key==Keyboard.KEY_RETURN) typing=false;
+            else if(key==Keyboard.KEY_BACK) { if(!search.isEmpty())search=search.substring(0,search.length()-1); }
+            else if(c>=32&&c!=127&&search.length()<60) search+=c;
+            scroll=0;ensureSelection();return;
         }
+        if(key==Keyboard.KEY_F&&Keyboard.isCreated()&&(Keyboard.isKeyDown(Keyboard.KEY_LCONTROL)||Keyboard.isKeyDown(Keyboard.KEY_RCONTROL))) { typing=true;return; }
+        super.keyTyped(c,key);
     }
-
-    private int drawValue(Value<?> value, int x, int y, int mouseX, int mouseY, int textColor, int accent) {
-        MeowTheme.Palette theme = MeowTheme.current();
-        if (value instanceof ValueGroup) {
-            fontRendererObj.drawString("§l" + ClientLanguage.value(value), x, y, accent);
-            y += 14;
-            for (Value<?> child : ((ValueGroup) value).getChildren()) {
-                if (child.isVisible()) y = drawValue(child, x + 6, y, mouseX, mouseY, textColor, accent);
-            }
-            return y;
-        }
-        if (value instanceof BooleanValue) {
-            BooleanValue bool = (BooleanValue) value;
-            DrawUtil.drawRoundedRect(x, y, 10, 10, 3, theme.card);
-            if (bool.getValue()) DrawUtil.drawRoundedRect(x + 2, y + 2, 6, 6, 1.5, accent);
-            fontRendererObj.drawString(fontRendererObj.trimStringToWidth(ClientLanguage.value(bool),
-                    settingsWidth() - 22), x + 16, y + 1, textColor);
-            return y + 16;
-        }
-        if (value instanceof NumberValue) {
-            NumberValue number = (NumberValue) value;
-            fontRendererObj.drawString(fontRendererObj.trimStringToWidth(
-                    ClientLanguage.value(number) + ": " + number.getValue(), settingsWidth()),
-                    x, y, textColor);
-            int barY = y + 12;
-            double range = number.getMax() - number.getMin();
-            double percent = range == 0 ? 1 : (number.getValue() - number.getMin()) / range;
-            int sliderWidth = Math.min(120, settingsWidth() - 10);
-            DrawUtil.drawRoundedRect(x, barY, sliderWidth, 4, 2, theme.outline);
-            DrawUtil.drawRoundedRect(x, barY, (int) (sliderWidth * percent), 4, 2, accent);
-            DrawUtil.drawCircle(x + (int) (sliderWidth * percent), barY + 2, 4, accent);
-            if (Mouse.isButtonDown(0) && inSettingsArea(mouseX, mouseY)
-                    && hit(mouseX, mouseY, x, barY - 2, sliderWidth, 8)) {
-                number.setValue(number.getMin() + (mouseX - x) / (double) sliderWidth * range);
-            }
-            return y + 26;
-        }
-        if (value instanceof ModeValue) {
-            ModeValue mode = (ModeValue) value;
-            fontRendererObj.drawString(fontRendererObj.trimStringToWidth(
-                    ClientLanguage.value(mode) + ": " + ClientLanguage.mode(mode),
-                    settingsWidth()), x, y, textColor);
-            return y + 16;
-        }
-        if (value instanceof ColorValue) {
-            ColorValue color = (ColorValue) value;
-            fontRendererObj.drawString(fontRendererObj.trimStringToWidth(
-                    ClientLanguage.value(value) + ": #" + color.getHexCode()
-                            + " A" + color.getAlpha(), settingsWidth() - 24), x, y, textColor);
-            DrawUtil.drawRoundedRect(x + settingsWidth() - 20, y, 12, 10, 2, color.getRGB());
-            return y + 18;
-        }
-        if (value instanceof TextValue) {
-            TextValue text = (TextValue) value;
-            String display = ClientLanguage.value(text) + ": " + text.getValue()
-                    + (editingText == text ? "|" : "");
-            fontRendererObj.drawString(fontRendererObj.trimStringToWidth(display, settingsWidth()), x, y, textColor);
-            return y + 18;
-        }
-        return y;
-    }
-
-    private int clickValue(Value<?> value, int x, int y, int mouseX, int mouseY, int button) {
-        if (value instanceof ValueGroup) {
-            y += 14;
-            for (Value<?> child : ((ValueGroup) value).getChildren()) {
-                if (child.isVisible()) y = clickValue(child, x + 6, y, mouseX, mouseY, button);
-            }
-            return y;
-        }
-        if (value instanceof NumberValue) return y + 26;
-        int rowHeight = value instanceof ColorValue || value instanceof TextValue ? 18 : 16;
-        if (hit(mouseX, mouseY, x, y, settingsWidth(), rowHeight)) {
-            if (value instanceof BooleanValue && button == 0) {
-                BooleanValue bool = (BooleanValue) value;
-                bool.setValue(!bool.getValue());
-            } else if (value instanceof ModeValue && button == 0) {
-                ((ModeValue) value).cycle();
-            } else if (value instanceof TextValue && button == 0) {
-                editingText = (TextValue) value;
-            } else if (value instanceof ColorValue) {
-                ColorValue color = (ColorValue) value;
-                if (button == 0 && (Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT))) {
-                    color.setAlpha((color.getAlpha() + 32) % 256);
-                } else if (button == 0) {
-                    color.setHue((color.getHue() + 0.05f) % 1.0f);
-                } else if (button == 1) {
-                    color.setSaturation(color.getSaturation() >= 0.9f ? 0.3f : color.getSaturation() + 0.2f);
-                } else if (button == 2) {
-                    color.setBrightness(color.getBrightness() >= 0.9f ? 0.3f : color.getBrightness() + 0.2f);
-                }
-            }
-        }
-        return y + rowHeight;
-    }
-
-    private boolean hit(int mx, int my, int rx, int ry, int width, int height) {
-        return mx >= rx && mx < rx + width && my >= ry && my < ry + height;
-    }
-
-    private boolean matchesSearch(Mod mod) {
-        if (searchText.isEmpty()) return true;
-        String needle = searchText.toLowerCase(java.util.Locale.ROOT);
-        return mod.getName().toLowerCase(java.util.Locale.ROOT).contains(needle)
-                || ClientLanguage.module(mod).toLowerCase(java.util.Locale.ROOT).contains(needle);
-    }
-
-    private boolean inSettingsArea(int mouseX, int mouseY) {
-        int left = x + sidebarWidth + moduleListWidth + 16;
-        return hit(mouseX, mouseY, left, y + 30, width - (left - x) - 8, height - 38);
-    }
-
-    private int categoryStep() {
-        return Math.min(25, Math.max(17, (height - 100) / Category.values().length));
-    }
-
-    private int settingsWidth() {
-        return width - sidebarWidth - moduleListWidth - 28;
-    }
-
-    private int settingsContentHeight() {
-        int total = 36; // Key and Bind rows.
-        for (Value<?> value : currentMod.getValues()) {
-            if (value.isVisible()) total += valueHeight(value);
-        }
-        return total;
-    }
-
-    private int valueHeight(Value<?> value) {
-        if (value instanceof ValueGroup) {
-            int total = 14;
-            for (Value<?> child : ((ValueGroup) value).getChildren()) {
-                if (child.isVisible()) total += valueHeight(child);
-            }
-            return total;
-        }
-        if (value instanceof NumberValue) return 26;
-        return value instanceof ColorValue || value instanceof TextValue ? 18 : 16;
-    }
-
-    @Override
-    public boolean doesGuiPauseGame() { return false; }
+    private static boolean hit(int mx,int my,int x,int y,int w,int h) { return mx>=x&&my>=y&&mx<x+w&&my<y+h; }
+    @Override public void onGuiClosed() { settings.blur();dragging=false;typing=false;if(MeowClient.configManager!=null)MeowClient.configManager.save(); }
+    @Override public boolean doesGuiPauseGame() { return false; }
 }

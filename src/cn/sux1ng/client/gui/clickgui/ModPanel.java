@@ -10,19 +10,20 @@ import cn.sux1ng.client.util.animation.Animation;
 import cn.sux1ng.client.util.animation.Easing;
 import cn.sux1ng.client.value.*;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
+import cn.sux1ng.client.ui.UiFont;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 public class ModPanel {
     public Mod mod;
     public int x, y, width;
-    public int height = 22;
+    public int height = 26;
     public int finalHeight;
 
     public boolean extended = false;
     private boolean binding = false;
     private TextValue editingText;
+    private NumberValue draggingNumber;
 
     private final Animation hoverAnim = new Animation(Easing.EASE_OUT_CUBIC, 200);
     private final Animation expandAnim = new Animation(Easing.EASE_IN_OUT_CUBIC, 250);
@@ -37,12 +38,11 @@ public class ModPanel {
         double hp = hoverAnim.getValue();
 
         MeowTheme.Palette theme = MeowTheme.current();
-        int bgColor = mod.isEnable() ? theme.accentSoft
-                : hp > 0.1 ? theme.hover : theme.card;
-        DrawUtil.drawRoundedRect(x + 1, y + 2, width - 2, height - 2, 6, bgColor);
+        int bgColor = DrawUtil.blend(mod.isEnable() ? theme.accentSoft : theme.surface, theme.hover, (float)hp);
+        DrawUtil.drawRoundedRect(x + 4, y + 2, width - 8, height - 3, 6, bgColor);
         if (mod.isEnable()) DrawUtil.drawRoundedRect(x + 3, y + 6, 2, height - 10, 1, theme.accent);
 
-        FontRenderer fr = Minecraft.getMinecraft().fontRendererObj;
+        UiFont fr = UiFont.get();
         int textColor = mod.isEnable() ? theme.text : theme.muted;
         String text = binding ? ClientLanguage.ui("Press key...") : ClientLanguage.module(mod);
         fr.drawStringWithShadow(fr.trimStringToWidth(text, width - 17), x + 9,
@@ -72,7 +72,7 @@ public class ModPanel {
         }
     }
 
-    private int renderSingleValue(Value<?> value, int sy, FontRenderer fr, int mx, int my) {
+    private int renderSingleValue(Value<?> value, int sy, UiFont fr, int mx, int my) {
         MeowTheme.Palette theme = MeowTheme.current();
         int bg = theme.sidebar;
         int sh = 15;
@@ -102,7 +102,7 @@ public class ModPanel {
             DrawUtil.drawRoundedRect(x + 5, sy + sh - 4, tw, 2, 1, theme.accent);
             fr.drawStringWithShadow(fr.trimStringToWidth(ClientLanguage.value(num) + ": " + num.getValue(), width - 10),
                     x + 5, sy + 2, theme.text);
-            if (Mouse.isButtonDown(0) && isHovered(mx, my, x, sy, width, sh)) {
+            if (draggingNumber == num) {
                 double pct = (mx - (x + 4)) / (double)(width - 8);
                 double val = num.getMin() + (num.getMax() - num.getMin()) * Math.max(0, Math.min(1, pct));
                 num.setValue(val);
@@ -188,7 +188,9 @@ public class ModPanel {
     private int handleValueClick(Value<?> value, int sy, int mx, int my, int mb) {
         int sh = 15;
         if (isHovered(mx, my, x, sy, width, sh)) {
-            if (value instanceof BooleanValue && mb == 0) {
+            if (value instanceof NumberValue && mb == 0) {
+                draggingNumber = (NumberValue) value;
+            } else if (value instanceof BooleanValue && mb == 0) {
                 ((BooleanValue) value).setValue(!((BooleanValue) value).getValue());
             } else if (value instanceof ModeValue && mb == 0) {
                 ((ModeValue) value).cycle();
@@ -232,7 +234,7 @@ public class ModPanel {
         return false;
     }
 
-    public void mouseReleased(int mouseX, int mouseY, int state) {}
+    public void mouseReleased(int mouseX, int mouseY, int state) { draggingNumber = null; }
 
     private boolean isHovered(int mx, int my, int rx, int ry, int rw, int rh) {
         return mx >= rx && my >= ry && mx < rx + rw && my < ry + rh;

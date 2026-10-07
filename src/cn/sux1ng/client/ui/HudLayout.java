@@ -10,7 +10,7 @@ import cn.sux1ng.client.util.DrawUtil;
 import cn.sux1ng.client.util.RenderState;
 import com.google.gson.*;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
+import cn.sux1ng.client.ui.UiFont;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.EntityLivingBase;
@@ -98,24 +98,21 @@ public final class HudLayout {
 
     public static Bounds originalBounds(Mod mod, int screenWidth) {
         Minecraft mc = Minecraft.getMinecraft();
-        FontRenderer font = mc.fontRendererObj;
+        UiFont font = UiFont.get();
         if (mod instanceof LogoMod) {
             LogoMod logo = (LogoMod) mod;
             float width = font.getStringWidth(MeowClient.NAME + " " + MeowClient.VERSION);
             float height = font.FONT_HEIGHT;
-            if (logo.mode.is("Normal")) { width = font.getStringWidth(MeowClient.NAME) + font.getStringWidth(MeowClient.VERSION) + 26; height = 23; }
+            if (logo.mode.is("Normal")) { width = font.getStringWidth(MeowClient.NAME) + font.getStringWidth(MeowClient.VERSION) + 38; height = 25; }
             if (logo.mode.is("CSGO(Gamesense)")) { width = font.getStringWidth(MeowClient.NAME + " | " + Minecraft.getDebugFPS() + " FPS | 00:00:00") + 14; height = 20; }
             return new Bounds(logo.x.getValue().floatValue(), logo.y.getValue().floatValue(), width, height);
         }
         if (mod instanceof InfoHUDMod) {
             InfoHUDMod info = (InfoHUDMod) mod;
-            List<String> lines = info.getLines();
-            int width = 40;
-            for (String line : lines) width = Math.max(width, font.getStringWidth(line));
-            int padding = info.showBackground.getValue() ? 4 : 0;
-            return new Bounds(info.x.getValue().floatValue() - padding, info.y.getValue().floatValue() - padding,
-                    width + padding * 3, Math.max(12, lines.size() * (font.FONT_HEIGHT + 2) + padding * 2));
+            return new Bounds(info.x.getValue().floatValue(), info.y.getValue().floatValue(),
+                    info.contentWidth(), info.contentHeight());
         }
+
         if (mod instanceof ArmorHUDMod) {
             ArmorHUDMod armor = (ArmorHUDMod) mod;
             int count = 0;
@@ -125,7 +122,7 @@ public final class HudLayout {
             }
             count = Math.max(1, count == 0 ? (armor.showHeldItem.getValue() ? 5 : 4) : count);
             return new Bounds(armor.x.getValue().floatValue(), armor.y.getValue().floatValue(),
-                    armor.mode.is("Horizontal") ? count * 18 : 18, armor.mode.is("Horizontal") ? 18 : count * 18);
+                    armor.mode.is("Horizontal") ? count * 26 : 26, armor.mode.is("Horizontal") ? 32 : count * 32);
         }
         if (mod instanceof TargetHUDMod) {
             TargetHUDMod target = (TargetHUDMod) mod;
@@ -134,15 +131,12 @@ public final class HudLayout {
                 int width = entity == null ? 100 : font.getStringWidth(entity.getName() + " §c" + (int) entity.getHealth() + "❤") + 10;
                 return new Bounds(target.x.getValue().floatValue() - 3, target.y.getValue().floatValue() - 3, width, 15);
             }
-            return new Bounds(target.x.getValue().floatValue(), target.y.getValue().floatValue(), 142, 51);
+            return new Bounds(target.x.getValue().floatValue(), target.y.getValue().floatValue(), 160, 58);
         }
         if (mod instanceof ArrayListMod) {
-            int width = 60, count = 0;
-            for (Mod enabled : MeowClient.modManager.getEnableMods()) {
-                width = Math.max(width, font.getStringWidth(((ArrayListMod) mod).getDisplayName(enabled))); count++;
-            }
-            return new Bounds(screenWidth - width - 8, 1, width + 8, Math.max(16, count * (font.FONT_HEIGHT + 2)));
+            return ((ArrayListMod)mod).bounds(screenWidth,new ScaledResolution(mc).getScaledHeight());
         }
+
         if (mod instanceof TabMod) {
             TabMod tab = (TabMod) mod;
             int width = 0;
@@ -178,7 +172,7 @@ public final class HudLayout {
             if (preview && (!mod.isEnable() || mc.thePlayer == null)) {
                 DrawUtil.drawRoundedRect(original.x, original.y, original.width, original.height, 5,
                         MeowTheme.withAlpha(MeowTheme.current().surface, 120));
-                mc.fontRendererObj.drawStringWithShadow(mc.fontRendererObj.trimStringToWidth(ClientLanguage.module(mod), Math.max(0, (int) original.width - 8)),
+                UiFont.get().drawStringWithShadow(UiFont.get().trimStringToWidth(ClientLanguage.module(mod), Math.max(0, (int) original.width - 8)),
                         original.x + 4, original.y + 4, MeowTheme.current().muted);
             } else mod.draw();
         }

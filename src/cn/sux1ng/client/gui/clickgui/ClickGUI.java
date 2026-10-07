@@ -1,5 +1,7 @@
 package cn.sux1ng.client.gui.clickgui;
 
+import cn.sux1ng.client.ui.UiFont;
+
 import cn.sux1ng.client.MeowClient;
 import cn.sux1ng.client.gui.ClientSettingsScreen;
 import cn.sux1ng.client.gui.SkinAvatar;
@@ -26,7 +28,7 @@ public class ClickGUI extends GuiScreen {
         int x = 14;
         for (Category category : Category.values()) {
             categoryPanels.add(new CategoryPanel(x, 54, category));
-            x += 103;
+            x += 127;
         }
     }
 
@@ -36,9 +38,9 @@ public class ClickGUI extends GuiScreen {
         MeowTheme.backdrop(width, height);
         handleScroll(mouseY);
         MeowTheme.panel(12, 10, width - 24, 34, 10);
-        fontRendererObj.drawStringWithShadow(MeowClient.NAME, 24, 19, theme.text);
-        fontRendererObj.drawString(MeowClient.VERSION,
-                31 + fontRendererObj.getStringWidth(MeowClient.NAME), 19, theme.muted);
+        UiFont.get().drawStringWithShadow(MeowClient.NAME, 24, 19, theme.text);
+        UiFont.get().drawString(MeowClient.VERSION,
+                31 + UiFont.get().getStringWidth(MeowClient.NAME), 19, theme.muted);
         if (maxScrollX() > 0) {
             int trackX = width - 102;
             DrawUtil.drawRoundedRect(trackX, 35, 82, 3, 1, theme.outline);
@@ -54,7 +56,7 @@ public class ClickGUI extends GuiScreen {
             GL11.glEnable(GL11.GL_SCISSOR_TEST);
             GL11.glScissor(8 * scale, (resolution.getScaledHeight() - contentBottom) * scale,
                     Math.max(1, width - 16) * scale, (contentBottom - 50) * scale);
-            for (CategoryPanel panel : categoryPanels) panel.drawScreen(mouseX, mouseY, partialTicks);
+            for (CategoryPanel panel : categoryPanels) panel.drawScreen(mouseX, mouseY >= 50 && mouseY < contentBottom ? mouseY : -10000, partialTicks);
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
         }
 
@@ -65,7 +67,7 @@ public class ClickGUI extends GuiScreen {
         SkinAvatar.draw(mc, avatarX, avatarY, 17, avatarHover);
         DrawUtil.drawRoundedRect(59, height - 44, 108, 27, 7,
                 avatarHover ? theme.hover : theme.card);
-        fontRendererObj.drawStringWithShadow(ClientLanguage.ui("ClientSetting"),
+        UiFont.get().drawStringWithShadow(ClientLanguage.ui("ClientSetting"),
                 67, height - 35, theme.text);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
@@ -101,7 +103,7 @@ public class ClickGUI extends GuiScreen {
     public boolean doesGuiPauseGame() { return false; }
 
     private void handleScroll(int mouseY) {
-        int wheel = Mouse.getDWheel();
+        int wheel = Mouse.isCreated() ? Mouse.getDWheel() : 0;
         if (wheel == 0) return;
         boolean horizontal = mouseY < 50 || Keyboard.isKeyDown(Keyboard.KEY_LSHIFT)
                 || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT) || maxScrollY() == 0;
@@ -117,7 +119,7 @@ public class ClickGUI extends GuiScreen {
     }
 
     private int maxScrollX() {
-        int right = 14 + (categoryPanels.size() - 1) * 103 + 94;
+        int right = 14 + (categoryPanels.size() - 1) * 127 + 118;
         return Math.max(0, right - (width - 12));
     }
 

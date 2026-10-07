@@ -9,7 +9,7 @@ import cn.sux1ng.client.util.DrawUtil;
 import cn.sux1ng.client.value.ColorValue;
 import cn.sux1ng.client.value.NumberValue;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
+import cn.sux1ng.client.ui.UiFont;
 import net.minecraft.client.gui.Gui;
 import org.lwjgl.input.Keyboard;
 
@@ -68,7 +68,7 @@ public class TabMod extends Mod {
     }
 
     private void drawTab(int x, int y) {
-        FontRenderer font = Minecraft.getMinecraft().fontRendererObj;
+        UiFont font = UiFont.get();
         int height = (int) (12 * uiScale.getValue().floatValue());
 
         // 计算分类面板宽度

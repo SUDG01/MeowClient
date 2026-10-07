@@ -47,7 +47,7 @@ public final class ClientLanguage {
             "GrimPlace", "方块交互兼容",
             "AutoBlock", "自动格挡", "Mode", "模式", "Volume", "音量", "Variation", "音调浮动",
             "CPS", "点击率", "BlockHit", "格挡攻击", "Amount", "补偿强度",
-            "KeepSprint", "攻击时保持疾跑", "Style", "样式", "Theme", "主题",
+            "KeepSprint", "攻击时保持疾跑", "Style", "样式", "Theme", "主题", "ThemeColor", "跟随主题",
             "RemoveDelay", "移除延迟", "Speed", "速度", "ColorMode", "配色",
             "Background", "背景", "Sidebar", "侧边条", "StaticColor", "固定颜色",
             "Hat", "帽子", "Jacket", "外套", "Sleeve", "袖子", "Pants", "裤子",
@@ -68,7 +68,7 @@ public final class ClientLanguage {
             "ZoomFOV", "缩放视角", "X", "X", "Y", "Y", "Z", "Z");
 
     private static final Map<String, String> OPTIONS = pairs(
-            "Assist", "轻辅助", "Track", "平滑跟随", "Closest", "贴近准星", "Body", "躯干", "Head", "头部",
+            "Corners", "边角", "Petals", "花瓣", "Stars", "星芒", "Ring", "圆环", "Assist", "轻辅助", "Track", "平滑跟随", "Closest", "贴近准星", "Body", "躯干", "Head", "头部",
             "Single", "单目标", "Switch", "切换目标", "Lock", "锁定", "Smooth", "平滑",
             "Silent", "静默", "None", "无", "Normal", "标准", "Jitter", "抖动",
             "Double", "双击", "Fixed", "固定", "Legit", "自然", "Vanilla", "原版",
@@ -88,6 +88,7 @@ public final class ClientLanguage {
             "CSGO(Gamesense)", "边框", "Sense", "简约");
 
     private static final Map<String, String> UI = pairs(
+            "Appearance", "外观", "Smooth font", "平滑字体", "No results", "没有匹配的功能",
             "Raw mouse input", "原始鼠标输入", "Unaccelerated relative motion", "使用原始位移，避免系统加速",
             "Standard input fallback", "当前使用标准输入",
             "HUD editor", "HUD 编辑器", "Key bindings", "按键管理", "Reset all", "全部重置",
@@ -136,7 +137,7 @@ public final class ClientLanguage {
     public static String value(Value<?> setting) { return value(setting.getName()); }
 
     public static String value(String internalName) {
-        return chinese ? VALUES.getOrDefault(internalName, internalName) : internalName;
+        return chinese ? VALUES.getOrDefault(internalName, internalName) : internalName.replaceAll("([a-z])([A-Z])", "$1 $2");
     }
 
     public static String mode(ModeValue setting) { return option(setting.getName(), setting.getValue()); }

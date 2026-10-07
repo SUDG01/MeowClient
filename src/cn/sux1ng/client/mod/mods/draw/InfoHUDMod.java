@@ -8,7 +8,7 @@ import cn.sux1ng.client.value.BooleanValue;
 import cn.sux1ng.client.value.ColorValue;
 import cn.sux1ng.client.value.NumberValue;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
+import cn.sux1ng.client.ui.UiFont;
 import net.minecraft.util.MathHelper;
 
 import java.awt.Color;
@@ -18,8 +18,8 @@ import java.util.List;
 public class InfoHUDMod extends Mod {
 
     // 1. 位置参数
-    public NumberValue x = new NumberValue("X", 2.0, 0.0, 1000.0, 1.0);
-    public NumberValue y = new NumberValue("Y", 2.0, 0.0, 1000.0, 1.0);
+    public NumberValue x = new NumberValue("X", 8.0, 0.0, 1000.0, 1.0);
+    public NumberValue y = new NumberValue("Y", 36.0, 0.0, 1000.0, 1.0);
 
     // 2. 颜色设置 — 使用 ColorValue 替代 R/G/B 三滑块
     public BooleanValue rainbow = new BooleanValue("Rainbow", false);
@@ -30,7 +30,7 @@ public class InfoHUDMod extends Mod {
     public BooleanValue showFPS = new BooleanValue("FPS", true);
     public BooleanValue showBPS = new BooleanValue("BPS", true);
     public BooleanValue showXYZ = new BooleanValue("XYZ", true);
-    public BooleanValue showBackground = new BooleanValue("Background", false);
+    public BooleanValue showBackground = new BooleanValue("Background", true);
 
     public InfoHUDMod() {
         super("InfoHUD", Category.HUD);
@@ -44,62 +44,46 @@ public class InfoHUDMod extends Mod {
 
         // 准备数据
         if (showFPS.getValue()) {
-            lines.add("FPS: §f" + Minecraft.getDebugFPS());
+            lines.add("FPS: " + Minecraft.getDebugFPS());
         }
 
         if (showBPS.getValue()) {
             double dist = Math.hypot(mc.thePlayer.posX - mc.thePlayer.lastTickPosX, mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ);
             double bps = dist * 20.0 * mc.timer.timerSpeed;
-            lines.add("BPS: §f" + String.format("%.2f", bps));
+            lines.add("BPS: " + String.format(java.util.Locale.ROOT, "%.2f", bps));
         }
 
         if (showXYZ.getValue()) {
             int px = MathHelper.floor_double(mc.thePlayer.posX);
             int py = MathHelper.floor_double(mc.thePlayer.posY);
             int pz = MathHelper.floor_double(mc.thePlayer.posZ);
-            lines.add("XYZ: §f" + px + " " + py + " " + pz);
+            lines.add("XYZ: " + px + " " + py + " " + pz);
         }
         return lines;
     }
 
-    @Override
-    public void draw() {
-        if (mc.thePlayer == null || mc.gameSettings.showDebugInfo) return;
-        FontRenderer fr = mc.fontRendererObj;
-        List<String> lines = getLines();
-
-        float startX = x.getValue().floatValue();
-        float startY = y.getValue().floatValue();
-
-        // 固定颜色
-        int staticRGB = staticColor.getRGB();
-
-        // 可选圆角背景
-        if (showBackground.getValue() && !lines.isEmpty()) {
-            float bgW = 0;
-            for (String line : lines) {
-                float w = fr.getStringWidth(line);
-                if (w > bgW) bgW = w;
-            }
-            float bgH = lines.size() * (fr.FONT_HEIGHT + 2) + 4;
-            DrawUtil.drawRoundedRect(startX - 4, startY - 4, bgW + 12, bgH + 2, 6,
-                    MeowTheme.withAlpha(MeowTheme.current().surface, 180));
-        }
-
-        int count = 0;
-        for (String line : lines) {
-            int color;
-
-            if (rainbow.getValue()) {
-                color = getKawaiiRainbow(count * 200);
-            } else {
-                color = staticRGB;
-            }
-
-            fr.drawStringWithShadow(line, startX, startY, color);
-
-            startY += fr.FONT_HEIGHT + 2;
-            count++;
+    public int contentWidth() {
+        int width=100;
+        for(String line:getLines()) width=Math.max(width,UiFont.get().getStringWidth(line)+22);
+        return width;
+    }
+    public int contentHeight() { return Math.max(18,getLines().size()*18+8); }
+    @Override public void draw() {
+        if(mc.thePlayer==null||mc.gameSettings.showDebugInfo) return;
+        UiFont font=UiFont.get();
+        List<String> lines=getLines();
+        if(lines.isEmpty()) return;
+        float left=x.getValue().floatValue(),top=y.getValue().floatValue();
+        int width=contentWidth(); MeowTheme.Palette p=MeowTheme.current();
+        if(showBackground.getValue()) MeowTheme.panel(left,top,width,contentHeight(),8);
+        for(int i=0;i<lines.size();i++) {
+            String line=lines.get(i); int colon=line.indexOf(':');
+            String label=line.substring(0,colon),value=line.substring(colon+1).trim();
+            int color=rainbow.getValue()?getKawaiiRainbow(i*200):staticColor.getRGB();
+            float row=top+8+i*18;
+            DrawUtil.drawCircle(left+7,row+4,1.5,color);
+            font.drawString(label,left+13,row,p.muted);
+            font.drawString(value,left+width-8-font.getStringWidth(value),row,p.text);
         }
     }
 

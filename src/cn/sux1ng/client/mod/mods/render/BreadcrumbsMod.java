@@ -23,12 +23,13 @@ import java.util.function.LongSupplier;
 
 /** A fading ribbon sampled at game ticks rather than render frames. */
 public class BreadcrumbsMod extends Mod {
+    public cn.sux1ng.client.value.BooleanValue themeColor = new cn.sux1ng.client.value.BooleanValue("ThemeColor", true);
     public NumberValue maxPoints = new NumberValue("Length", 100, 10, 400, 5);
     public NumberValue fadeTime = new NumberValue("FadeTime", 4000, 1000, 15000, 500);
     public NumberValue width = new NumberValue("Width", 0.3, 0.05, 0.8, 0.05);
-    public BooleanValue rainbow = new BooleanValue("Rainbow", true);
+    public BooleanValue rainbow = new BooleanValue("Rainbow", false);
     public ColorValue trailColor = new ColorValue("Color", new Color(255, 183, 178))
-            .setVisibility(() -> !rainbow.getValue());
+            .setVisibility(() -> !themeColor.getValue() && !rainbow.getValue());
 
     private final LinkedList<TrailPoint> trail = new LinkedList<>();
     private final LongSupplier clock;
@@ -41,7 +42,8 @@ public class BreadcrumbsMod extends Mod {
     public BreadcrumbsMod(LongSupplier clock) {
         super("Breadcrumbs", Category.RENDER);
         this.clock = Objects.requireNonNull(clock, "clock");
-        addValues(maxPoints, fadeTime, width, rainbow, trailColor);
+        rainbow.setVisibility(() -> !themeColor.getValue());
+        addValues(themeColor, maxPoints, fadeTime, width, rainbow, trailColor);
     }
 
     @Override public void enable() { clear(); }
@@ -126,10 +128,11 @@ public class BreadcrumbsMod extends Mod {
             TrailPoint after = points.get(Math.min(points.size() - 1, i + 1));
             double dx = after.x - before.x, dz = after.z - before.z;
             double length = Math.sqrt(dx * dx + dz * dz);
+            double taper = Math.min(1, (i + 1) / 5.0);
             double ox = length < 0.001 ? halfWidth : -dz / length * halfWidth;
             double oz = length < 0.001 ? 0 : dx / length * halfWidth;
-            vertex(wr, points.get(i), rm, now, i, ox, oz, opacity);
-            vertex(wr, points.get(i), rm, now, i, -ox, -oz, opacity);
+            vertex(wr, points.get(i), rm, now, i, ox * taper, oz * taper, opacity);
+            vertex(wr, points.get(i), rm, now, i, -ox * taper, -oz * taper, opacity);
         }
         Tessellator.getInstance().draw();
     }
@@ -137,12 +140,12 @@ public class BreadcrumbsMod extends Mod {
     private void vertex(WorldRenderer wr, TrailPoint point, RenderManager rm, long now,
                         int index, double ox, double oz, float opacity) {
         Color base = trailColor.getColor();
-        Color color = rainbow.getValue()
-                ? Color.getHSBColor(((now % 6000) / 6000f + index * 0.015f) % 1, 0.55f, 1f) : base;
+        Color color = !themeColor.getValue() && rainbow.getValue()
+                ? Color.getHSBColor(((now % 6000) / 6000f + index * 0.015f) % 1, 0.55f, 1f) : cn.sux1ng.client.ui.MeowTheme.effect(base, themeColor.getValue(), index * .07);
         float fade = Math.max(0, 1f - (now - point.startTime) / fadeTime.getValue().floatValue());
         wr.pos(point.x + ox - rm.renderPosX, point.y + 0.06 - rm.renderPosY, point.z + oz - rm.renderPosZ)
                 .color(color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f,
-                        fade * opacity * base.getAlpha() / 255f).endVertex();
+                        fade * fade * opacity * base.getAlpha() / 255f).endVertex();
     }
 
     private static final class TrailPoint {

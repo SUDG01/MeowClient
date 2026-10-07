@@ -226,7 +226,7 @@ public class R6RenderRegressionTest {
                 mc.gameSettings.particleSetting = 2;
                 EventManager.register(mod);
                 try {
-                    for (int i = 0; i < mod.particleMode.getModes().length; i++) {
+                    for (int i = 0; i < expected.length; i++) {
                         mod.particleMode.setValue(mod.particleMode.getModes()[i]);
                         world.particles = 0;
                         world.forced = false;
@@ -350,6 +350,7 @@ public class R6RenderRegressionTest {
             });
             check("global friendly and hostile selection reaches ESP, NameTag and Tracers", () -> {
                 ModManager modules = new ModManager(); MeowClient.modManager = modules; modules.load();
+                modules.getByName("BetterFont").setEnable(false);
                 TargetMod targets = modules.getByClass(TargetMod.class); targets.players.setValue(false); targets.friendlies.setValue(true);
                 player.posX = player.posY = player.posZ = player.lastTickPosX = player.lastTickPosY = player.lastTickPosZ = 0;
                 world.loadedEntityList.clear(); world.loadedEntityList.add(visualLiving(FixtureVillager.class));
@@ -395,6 +396,13 @@ public class R6RenderRegressionTest {
                     world.loadedEntityList.clear(); EntityLivingBase next = (EntityLivingBase)target(0, 0, 3); next.setEntityId(101); next.getDataWatcher().updateObject(6, 5f); world.loadedEntityList.add(next);
                     player.ticksExisted++; EventManager.call(new MotionEvent(MotionEvent.Type.PRE, 0, 0, 0, 0, 0, true));
                     overlay(); HudLayout.render(hud); require(hud.getDisplayTarget() == next && (Double)field(hud, "hpWidth") == 22.5, "new target inherited the previous bar");
+                    avatar.fail=true;avatar.playerViewY=37;avatar.setRenderShadow(false);
+                    overlay();int stackDepth=GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
+                    float yawBefore=next.rotationYaw;HudLayout.render(hud);
+                    require(GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH)==stackDepth&&next.rotationYaw==yawBefore
+                            &&avatar.playerViewY==37&&!avatar.isRenderShadow(),"failed avatar leaked pose, camera or matrix state");
+                    int failedDraws=avatar.draws;HudLayout.render(hud);
+                    require(avatar.draws==failedDraws,"failed avatar retried every frame");
                     hud.style.setValue("Simple"); overlay(); HudLayout.render(hud); require(coloredPixels() > 40, "Simple HUD failed on the same target");
                     world.loadedEntityList.clear(); player.ticksExisted++; EventManager.call(new MotionEvent(MotionEvent.Type.PRE, 0, 0, 0, 0, 0, true));
                     overlay(); HudLayout.render(hud); require(hud.getDisplayTarget() == null && (Double)field(hud, "hpWidth") == 0, "losing the target retained health state");
@@ -579,6 +587,7 @@ public class R6RenderRegressionTest {
         DataWatcher watcher = new DataWatcher(entity);
         watcher.addObject(0, (byte) 0);
         watcher.addObject(6, 20f);
+        watcher.addObject(17, 0f);
         setField(entity, "dataWatcher", watcher);
         return entity;
     }
@@ -775,6 +784,8 @@ public class R6RenderRegressionTest {
         List<String> drawn;
         FixtureFont() { super(null, null, null, false); }
         @Override public int getStringWidth(String text) { return text.length() * 6; }
+        @Override public String trimStringToWidth(String text,int width) { return text.substring(0,Math.min(text.length(),Math.max(0,width/6))); }
+        @Override public int drawString(String text,float x,float y,int color,boolean shadow) { drawn.add(text);return getStringWidth(text); }
         @Override public int drawStringWithShadow(String text, float x, float y, int color) {
             drawn.add(text);
             return getStringWidth(text);
@@ -791,8 +802,8 @@ public class R6RenderRegressionTest {
         @Override public String getName() { return "Player"; }
     }
     private static class AvatarRenderManager extends RenderManager {
-        int draws; AvatarRenderManager() { super(null, null); }
-        @Override public boolean renderEntityWithPosYaw(Entity entity, double x, double y, double z, float yaw, float partialTicks) { draws++; return true; }
+        int draws; boolean fail; AvatarRenderManager() { super(null, null); }
+        @Override public boolean renderEntityWithPosYaw(Entity entity, double x, double y, double z, float yaw, float partialTicks) { draws++; if(fail)throw new IllegalStateException("fixture avatar failure"); return true; }
     }
 
     private static class FixtureVillager extends EntityVillager {

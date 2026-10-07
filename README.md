@@ -1,6 +1,6 @@
-# MeowClient R7
+# MeowClient R8
 
-基于 Minecraft 1.8.9 MCP、使用 Java 8 开发的 PVP 客户端。当前注册 **42 个功能模块**，分为战斗、移动、玩家、视觉、世界、其他、信息与界面八类。
+基于 Minecraft 1.8.9 MCP、使用 Java 8 开发的 PVP 客户端。当前注册 **43 个功能模块**，分为战斗、移动、玩家、视觉、世界、其他、信息与界面八类。
 
 ## 界面与操作
 
@@ -9,8 +9,10 @@ ClickGUI 提供「窗口式」和「面板式」两种布局，共用樱粉、�
 | 操作 | 效果 |
 | --- | --- |
 | 右 Shift | 打开 ClickGUI |
-| 窗口式：左键功能 | 开启或关闭 |
-| 窗口式：右键功能 | 查看设置 |
+| 窗口式：左键功能名称 | 选中并查看设置 |
+| 窗口式：右键功能、点击行末圆点或右侧开关 | 开启或关闭 |
+| 窗口式：搜索或 Ctrl + F | 跨分类搜索中英文功能名 |
+| 窗口式：滚轮 | 分别滚动功能列表与设置 |
 | 面板式：左键功能 | 开启或关闭 |
 | 面板式：右键功能 | 展开设置 |
 | 面板式：中键功能 | 绑定按键 |
@@ -21,6 +23,29 @@ ClickGUI 提供「窗口式」和「面板式」两种布局，共用樱粉、�
 | 点击绑定模式 | 在 Toggle、Hold、Smart 间切换 |
 
 默认按键：**C** 按住缩放，**V** 按住疾跑，**X** 按住边缘潜行。Smart 模式短按切换状态，长按时临时启用。
+
+## R8 视觉更新
+
+R8 保留 MeowClient 的樱粉、暮紫、奶霜与圆形皮肤头像，以柔和配色、细线图标、花瓣和星芒统一界面和世界内效果。
+
+![R8 樱粉窗口式界面](docs/images/r8-sakura.png)
+
+![R8 奶霜窗口式界面](docs/images/r8-cream.png)
+
+以上为客户端真实 OpenGL 绘制的离屏预览；游戏内背景会透出当前场景。
+
+- **ClickGUI**：窗口式重排分类、功能列表和参数区域，加入跨分类搜索、独立滚动、可见开关与分组参数卡片。面板式拓宽内容、统一分类图标与展开提示。小窗口中的内容按区域裁剪，滑块只在按下后响应拖动。
+- **字体与控件**：BetterFont 正式可用，默认开启；中英文字体使用系统无衬线字体及 CJK 回退，按字形缓存，最多八张 512×512 图集。关闭可恢复客户端内的原版字体。圆角与渐变使用批量几何绘制，避免逐行拼圆角；未引入浏览器、模糊帧缓冲或额外着色器依赖。
+- **ClientSetting**：直接点击右上角色板切换主题，切换平滑字体；保留 Chinese、原始鼠标输入、圆形画笔和按键管理入口。
+- **信息显示**：Logo 增加版本小标签；InfoHUD 采用标签／数值对齐的卡片；ArrayList 改为圆角列表，小窗口内自动压紧行距，必要时向左分列。HUD 编辑器边框同步实际尺寸，并在拖动时显示对齐参考线。
+- **目标与装备**：TargetHUD 使用独立头像区域、裁剪后的名字、柔色生命条与额外吸收生命条；生命动画按经过时间计算，并保留异常生命值保护。ArmorHUD 为每件装备增加独立底板与耐久指示。
+- **世界内展示**：Breadcrumbs 尾部收束、柔和淡出；JumpEffect 新增花瓣圆环；HitParticles 新增花瓣、星芒，保留原有六种原版粒子；ESP 新增边角样式与生命条；姓名标签新增 Meow 样式；TNT 标签增加引信进度条；弹道增加柔光和落点填充，追踪线减弱准星端亮度。
+- **统一配色**：上述轨迹、圆环、弹道、追踪线、ESP 与新增攻击粒子提供「跟随主题」。关闭后使用自定义颜色；Breadcrumbs 的彩虹色也位于自定义配色下。
+- **通知**：进出场与位置变化采用时间动画，长文字限制在卡片内，最多同时保留四条。
+
+旧的模块配置、内部模式名及 HUD 布局继续读取。已有配置会保留原先的样式与开关；想使用新增效果，可在 HitParticles 选择「花瓣／星芒」、JumpEffect 选择「花瓣」、ESP 选择「边角」、NameTag 选择「喵系」。R8 不需要额外 MCP 补丁。
+
+界面组织参考 [LiquidBounce 的主题与 HUD 文档](https://liquidbounce.net/docs/theme-system/hud-customization)及 [Lunar Client 的功能界面](https://www.lunarclient.com/features)；配色、绘制与交互代码在本项目实现。
 
 ## 功能模块
 
@@ -33,7 +58,7 @@ ClickGUI 提供「窗口式」和「面板式」两种布局，共用樱粉、�
 | 世界 | AutoTool、Eagle、FastPlace、TimeChanger |
 | 其他 | AutoGG、Blatant、Target、AntiBot、Disabler |
 | 信息 | ArrayList、InfoHUD、TargetHUD、ArmorHUD、Tab、Logo |
-| 界面 | ClickGUI |
+| 界面 | ClickGUI、BetterFont |
 
 **Blatant 默认关闭。** 它控制 KillAura、Aimbot、AutoClicker、NoClickDelay、Speed、NoSlow、NoJumpDelay、Disabler、Eagle、FastPlace、AutoTool、Derp、SkinDerp、Twerk 的启用权限。关闭 Blatant 会立即关闭正在运行的上述模块。视觉和 HUD 模块、Sprint、AutoGG 不受此开关影响。
 
@@ -179,14 +204,14 @@ OptiFine 或 Minecon 样式需要该玩家实际已有的相应披风；暂未�
 在仓库根目录的 PowerShell 中运行完整编译与回归检查。脚本优先使用 `JAVA_HOME`，也支持显式指定 JDK 8 路径：
 
 ```powershell
-.\test\Run-R7Checks.ps1
+.\test\Run-R8Checks.ps1
 # 加上离屏 OpenGL 检查（需要 LWJGL natives 与可用显卡驱动，无需启动游戏窗口）
-.\test\Run-R7Checks.ps1 -Render
+.\test\Run-R8Checks.ps1 -Render
 # 如自动查找不到开发环境，可显式指定路径
-.\test\Run-R7Checks.ps1 -JdkPath 'C:\Program Files\Java\jdk1.8.0_202' -Render -NativePath 'jars\versions\1.8.8\1.8.8-natives'
+.\test\Run-R8Checks.ps1 -JdkPath 'C:\Program Files\Java\jdk1.8.0_202' -Render -NativePath 'jars\versions\1.8.8\1.8.8-natives'
 ```
 
-战斗回归使用真实的步行玩家 PRE／移动更新／POST 流程记录发包，覆盖四种转向模式、两种目标模式、攻击顺序、格挡所有权、点击节奏和无效上下文。瞄准辅助回放覆盖 30、60、144、360、1000 FPS、移动目标插值、鼠标让出、目标保持、条件触发及模块冲突；Windows 下的 `-Render` 还调用真实的 EntityRenderer 帧入口验证鼠标输入与相机事件顺序。离屏检查继续覆盖视觉、GUI 与原始鼠标输入；预览图输出到 `out/r7-checks/render-previews/`。联机环境的最终效果仍需进游戏测试。
+战斗回归使用真实的步行玩家 PRE／移动更新／POST 流程记录发包，覆盖四种转向模式、两种目标模式、攻击顺序、格挡所有权、点击节奏和无效上下文。瞄准辅助回放覆盖 30、60、144、360、1000 FPS、移动目标插值、鼠标让出、目标保持、条件触发及模块冲突；Windows 下的 `-Render` 还调用真实的 EntityRenderer 帧入口验证鼠标输入与相机事件顺序。离屏检查继续覆盖视觉、GUI 与原始鼠标输入；预览图输出到 `out/r8-checks/render-previews/`。联机环境的最终效果仍需进游戏测试。
 
 R7 视觉回归将弹道预览与原版箭的发射和逐 tick 更新对照，覆盖相机插值与入水减速；在本机 HTTP 服务上验证下载去重、两任务并发上限、缺失/失败缓存、恢复重试和磁盘缓存。`-Render` 调用真实 LayerCape 检查默认图案、本地 PNG/JPG、颜色更新、纹理释放和原版恢复，生成 `meow-cape.png` 预览。
 
@@ -222,3 +247,6 @@ TargetHUD 回归覆盖 13 组生命边界值；离屏检查使用 KillAura 实�
 | `src/cn/sux1ng/client/util/RenderState.java` | 视觉效果使用的矩阵与 OpenGL 状态恢复 |
 
 接收包事件在 Netty 线程同步触发；监听器如需修改世界或 GUI，需自行安排到 Minecraft 主线程执行。
+
+
+R8 离屏回归覆盖三种主题的中英文窗口、320×240 逻辑分辨率、头像入口、跨分类搜索、选择与切换的区别、滑块捕获与裁剪、按键捕获取消、字体图集复用和容量上限、新粒子的实际攻击事件与淡出，以及所有模块同时显示时的列表尺寸。原有战斗、移动、输入、弹道、披风与 TargetHUD 回归继续执行。性能收益未作为实机 FPS 跑分结论；联机叠加效果和不同显卡上的观感仍需实际游戏复测。

@@ -1,5 +1,7 @@
 package cn.sux1ng.client.gui;
 
+import cn.sux1ng.client.ui.UiFont;
+
 import cn.sux1ng.client.MeowClient;
 import cn.sux1ng.client.mod.Mod;
 import cn.sux1ng.client.ui.ClientLanguage;
@@ -26,6 +28,14 @@ public class HudEditorScreen extends GuiScreen {
         if (MeowClient.modManager == null) return;
         if (dragging && selected != null) move(mouseX - offsetX, mouseY - offsetY);
         MeowTheme.Palette theme = MeowTheme.current();
+        if(dragging && selected!=null) {
+            HudLayout.Bounds b=bounds(selected);
+            int guide=MeowTheme.withAlpha(theme.accent,65);
+            DrawUtil.drawRect(b.x,0,.5,height-44,guide);
+            DrawUtil.drawRect(0,b.y,width,.5,guide);
+            DrawUtil.drawRect(b.x+b.width,0,.5,height-44,guide);
+            DrawUtil.drawRect(0,b.y+b.height,width,.5,guide);
+        }
         for (String name : HudLayout.WIDGETS) {
             Mod mod = MeowClient.modManager.getByName(name);
             if (mod == null) continue;
@@ -35,28 +45,28 @@ public class HudEditorScreen extends GuiScreen {
                     mod == selected ? theme.accent : MeowTheme.withAlpha(theme.outline, mod.isEnable() ? 210 : 100));
             if (mod == selected || b.contains(mouseX, mouseY)) {
                 String label = ClientLanguage.module(mod) + " · " + Math.round(HudLayout.scale(name) * 100) + "%";
-                int labelWidth = fontRendererObj.getStringWidth(label) + 8;
+                int labelWidth = UiFont.get().getStringWidth(label) + 8;
                 float labelX = Math.max(2, Math.min(b.x, width - labelWidth - 2));
                 int labelY = (int) Math.max(2, b.y - 13);
                 DrawUtil.drawRoundedRect(labelX, labelY - 2, labelWidth, 13, 4, theme.surface);
-                fontRendererObj.drawStringWithShadow(label, labelX + 4, labelY, theme.text);
+                UiFont.get().drawStringWithShadow(label, labelX + 4, labelY, theme.text);
             }
         }
         int left = 12, top = height - 40;
         MeowTheme.panel(left, top, width - 24, 29, 8);
-        fontRendererObj.drawStringWithShadow(ClientLanguage.ui("HUD editor"), left + 10, top + 10, theme.text);
+        UiFont.get().drawStringWithShadow(ClientLanguage.ui("HUD editor"), left + 10, top + 10, theme.text);
         button(width - 170, top + 4, 72, ClientLanguage.ui(selected == null ? "Reset all" : "Reset"), mouseX, mouseY);
         button(width - 90, top + 4, 68, ClientLanguage.ui("Done"), mouseX, mouseY);
         if (selected != null && !dragging) {
             String hint = ClientLanguage.ui("Drag to move · Scroll to scale · Right click to toggle");
-            fontRendererObj.drawStringWithShadow(hint, 14, height - 53, theme.muted);
+            UiFont.get().drawStringWithShadow(hint, 14, height - 53, theme.muted);
         }
     }
 
     private void button(int x, int y, int w, String label, int mx, int my) {
         MeowTheme.Palette theme = MeowTheme.current();
         DrawUtil.drawRoundedRect(x, y, w, 21, 6, hit(mx, my, x, y, w, 21) ? theme.hover : theme.card);
-        fontRendererObj.drawStringWithShadow(label, x + (w - fontRendererObj.getStringWidth(label)) / 2f, y + 7, theme.text);
+        UiFont.get().drawStringWithShadow(label, x + (w - UiFont.get().getStringWidth(label)) / 2f, y + 7, theme.text);
     }
     private Mod hovered(int mx, int my) {
         if (selected != null && bounds(selected).contains(mx, my)) return selected;

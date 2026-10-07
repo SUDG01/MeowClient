@@ -1,5 +1,7 @@
 package cn.sux1ng.client.mod.mods.render;
 
+import cn.sux1ng.client.ui.UiFont;
+
 import cn.sux1ng.client.mod.Category;
 import cn.sux1ng.client.mod.Mod;
 import cn.sux1ng.client.ui.MeowTheme;
@@ -40,10 +42,11 @@ public class TNTTimerMod extends Mod {
                 float scale = size.getValue().floatValue() * 0.025f;
                 GlStateManager.scale(-scale, -scale, scale);
                 String text = label(tnt.fuse, partialTicks);
-                int width = mc.fontRendererObj.getStringWidth(text);
-                DrawUtil.drawRoundedRect(-width / 2.0 - 5, -4, width + 10, 17, 4, MeowTheme.current().surface);
+                int width = UiFont.get().getStringWidth(text);
+                DrawUtil.drawRoundedRect(-width / 2.0 - 8, -4, width + 16, 21, 6, MeowTheme.current().surface);
+                MeowTheme.progress(-width / 2.0 - 3, 12, width + 6, 2, Math.max(0, tnt.fuse - partialTicks) / 80.0, tnt.fuse <= 20 ? 0xFFEF829D : MeowTheme.current().accent);
                 GlStateManager.enableTexture2D();
-                mc.fontRendererObj.drawStringWithShadow(text, -width / 2f, 0,
+                UiFont.get().drawStringWithShadow(text, -width / 2f, 0,
                         tnt.fuse <= 20 ? 0xFFFF8D9B : MeowTheme.current().text);
                 GlStateManager.disableTexture2D();
                 GlStateManager.popMatrix();

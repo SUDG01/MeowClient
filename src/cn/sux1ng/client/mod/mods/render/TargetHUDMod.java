@@ -1,5 +1,7 @@
 package cn.sux1ng.client.mod.mods.render;
 
+import cn.sux1ng.client.ui.UiFont;
+
 import cn.sux1ng.client.MeowClient;
 import cn.sux1ng.client.mod.Category;
 import cn.sux1ng.client.mod.Mod;
@@ -16,8 +18,6 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.MathHelper;
 
-import java.awt.Color;
-import java.text.DecimalFormat;
 
 public class TargetHUDMod extends Mod {
 
@@ -27,6 +27,8 @@ public class TargetHUDMod extends Mod {
 
     private double hpWidth = 0;
     private EntityLivingBase previousTarget;
+    private EntityLivingBase failedPortrait;
+    private long lastFrame;
 
     public TargetHUDMod() {
         super("TargetHUD", Category.HUD);
@@ -35,7 +37,7 @@ public class TargetHUDMod extends Mod {
 
     @Override public void enable() { resetHealth(); }
     @Override public void disable() { resetHealth(); }
-    private void resetHealth() { hpWidth = 0; previousTarget = null; }
+    private void resetHealth() { hpWidth = 0; previousTarget = null; failedPortrait = null; lastFrame = 0; }
 
     public EntityLivingBase getDisplayTarget() {
         if (mc == null || mc.thePlayer == null || MeowClient.modManager == null) return null;
@@ -60,8 +62,10 @@ public class TargetHUDMod extends Mod {
         // Sample health once; servers can publish health and maximum-health attributes separately.
         float health = safeHealth(target.getHealth()), maxHealth = target.getMaxHealth();
         double targetWidth = 90 * healthFraction(health, maxHealth);
+        if (previousTarget != target) failedPortrait = null;
         if (previousTarget != target || !Double.isFinite(hpWidth)) hpWidth = targetWidth;
-        else hpWidth += (targetWidth - hpWidth) * 0.12;
+        else hpWidth += (targetWidth - hpWidth) * (1 - Math.exp(-Math.min(.1, (System.nanoTime() - lastFrame) / 1e9) * 9));
+        lastFrame = System.nanoTime();
         previousTarget = target;
 
         if (style.is("Neon")) {
@@ -75,65 +79,62 @@ public class TargetHUDMod extends Mod {
         MeowTheme.Palette theme = MeowTheme.current();
         float startX = x.getValue().floatValue();
         float startY = y.getValue().floatValue();
-        float width = 140;
-        float height = 48;
-
-        // 阴影
-        DrawUtil.drawRoundedRect(startX + 2, startY + 3, width, height, 8, 0x55000000);
-
-        // 背景 — 圆角 + 微渐变
-        DrawUtil.drawRoundedRect(startX, startY, width, height, 8, theme.surface);
-        DrawUtil.drawRoundedOutline(startX, startY, width, height, 8, 1, theme.outline);
-
-        // 顶部 accent 渐变
-        DrawUtil.drawGradientHorizontal(startX + 4, startY, width - 8, 2,
-                theme.accent, theme.secondary);
-
-        // 3D 头像
-        GlStateManager.color(1, 1, 1, 1);
-        try {
-            GuiInventory.drawEntityOnScreen((int)(startX + 22), (int)(startY + 42), 18, target.rotationYaw, target.rotationPitch, target);
-        } catch (Exception e) {}
-
-        // 名字
-        mc.fontRendererObj.drawStringWithShadow(target.getName(), startX + 42, startY + 8, theme.text);
-
-        // 血量
-        DecimalFormat df = new DecimalFormat("0.0");
-        String hpStr = df.format(health) + (ClientLanguage.isChinese() ? " 生命" : " HP");
-        mc.fontRendererObj.drawStringWithShadow(hpStr, startX + 42, startY + 20, theme.muted);
-
-        // 血条背景
-        DrawUtil.drawRoundedRect(startX + 42, startY + 34, width - 50, 5, 2.5, theme.outline);
-        // 血条前景
-        int color = getHealthColor(health, maxHealth);
-        DrawUtil.drawRoundedRect(startX + 42, startY + 34, hpWidth, 5, 2.5, color);
+        float width = 160;
+        MeowTheme.panel(startX,startY,width,58,10);
+        DrawUtil.roundedGradient(startX+7,startY+7,39,44,8,theme.accentSoft,theme.card);
+        GlStateManager.color(1,1,1,1);
+        if(failedPortrait!=target) {
+            float yaw=target.renderYawOffset,rotation=target.rotationYaw,pitch=target.rotationPitch;
+            float head=target.rotationYawHead,previousHead=target.prevRotationYawHead;
+            net.minecraft.client.renderer.entity.RenderManager manager=mc.getRenderManager();
+            float viewYaw=manager.playerViewY;boolean shadow=manager.isRenderShadow();
+            try(cn.sux1ng.client.util.RenderState state=cn.sux1ng.client.util.RenderState.capture()) {
+                int modelDepth=org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MODELVIEW_STACK_DEPTH);
+                int projectionDepth=org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_PROJECTION_STACK_DEPTH);
+                try {
+                    GuiInventory.drawEntityOnScreen((int)(startX+27),(int)(startY+48),18,0,0,target);
+                } catch(RuntimeException failedEntityRenderer) {
+                    // A cosmetic avatar cannot repeatedly break the HUD on an unsupported entity.
+                    failedPortrait=target;
+                } finally {
+                    GlStateManager.matrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
+                    while(org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MODELVIEW_STACK_DEPTH)>modelDepth) GlStateManager.popMatrix();
+                    GlStateManager.matrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
+                    while(org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_PROJECTION_STACK_DEPTH)>projectionDepth) GlStateManager.popMatrix();
+                }
+            } finally {
+                manager.setPlayerViewY(viewYaw);manager.setRenderShadow(shadow);
+                target.renderYawOffset=yaw;target.rotationYaw=rotation;target.rotationPitch=pitch;
+                target.rotationYawHead=head;target.prevRotationYawHead=previousHead;
+            }
+        }
+        if(failedPortrait==target) cn.sux1ng.client.ui.ClientIcons.category(Category.PLAYER,(int)(startX+27),(int)(startY+28),theme.muted);
+        UiFont font=UiFont.get();
+        font.drawString(font.trimStringToWidth(target.getName(),94),startX+56,startY+10,theme.text);
+        String hpStr=String.format(java.util.Locale.ROOT,"%.1f",health)+(ClientLanguage.isChinese()?" 生命":" HP");
+        font.drawString(font.trimStringToWidth(hpStr,94),startX+56,startY+24,theme.muted);
+        MeowTheme.progress(startX+56,startY+39,90,5,hpWidth/90,getHealthColor(health,maxHealth));
+        float absorption=target.getAbsorptionAmount();
+        if(Float.isFinite(absorption)&&absorption>0) {
+            double amount=Float.isFinite(maxHealth)&&maxHealth>0?Math.min(1,absorption/maxHealth):0;
+            DrawUtil.drawRoundedRect(startX+56,startY+47,90*amount,2,1,0xFFF2D5A2);
+        }
     }
 
     private void renderSimple(EntityLivingBase target, float health) {
         float startX = x.getValue().floatValue();
         float startY = y.getValue().floatValue();
         String text = target.getName() + " §c" + (int)health + "❤";
-        int strWidth = mc.fontRendererObj.getStringWidth(text);
+        int strWidth = UiFont.get().getStringWidth(text);
         DrawUtil.drawRoundedRect(startX - 3, startY - 3, strWidth + 10, 15, 4,
                 MeowTheme.current().surface);
-        mc.fontRendererObj.drawStringWithShadow(text, startX + 2, startY,
+        UiFont.get().drawStringWithShadow(text, startX + 2, startY,
                 MeowTheme.current().text);
     }
 
     private int getHealthColor(float health, float maxHealth) {
         float p = healthFraction(health, maxHealth);
-        // 4段渐变: 绿→黄绿→橙→红
-        if (p > 0.66f) {
-            float f = (p - 0.66f) / 0.34f;
-            return new Color((int)((1-f)*170), 255, 0).getRGB();        // 黄绿(170,255,0) → 绿(0,255,0)
-        } else if (p > 0.33f) {
-            float f = (p - 0.33f) / 0.33f;
-            return new Color(255, (int)(170*f + 255*(1-f)), 0).getRGB(); // 橙(255,170,0) → 黄绿(170,255,0)
-        } else {
-            float f = p / 0.33f;
-            return new Color(255, (int)(170*f), 0).getRGB();             // 红(255,0,0) → 橙(255,170,0)
-        }
+        return MeowTheme.health(p);
     }
 
     private static float safeHealth(float health) { return Float.isFinite(health) ? Math.max(0, health) : 0; }

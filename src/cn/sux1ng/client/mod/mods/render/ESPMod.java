@@ -1,5 +1,7 @@
 package cn.sux1ng.client.mod.mods.render;
 
+import cn.sux1ng.client.ui.UiFont;
+
 import cn.sux1ng.client.mod.Category;
 import cn.sux1ng.client.mod.Mod;
 import cn.sux1ng.client.util.RenderState;
@@ -29,20 +31,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ESPMod extends Mod {
+    public BooleanValue themeColor = new BooleanValue("ThemeColor", true);
 
     // 1. 模式选择
-    public ModeValue mode = new ModeValue("Mode", "2D", new String[]{"Box3D", "2D"});
+    public ModeValue mode = new ModeValue("Mode", "2D", new String[]{"Box3D", "2D", "Corners"});
 
     // 2. 颜色设置 — 使用 ColorValue 替代原来的 R/G/B 三滑块
     public ColorValue visibleColor = new ColorValue("VisibleColor", new Color(255, 255, 255));
     public ColorValue invisibleColor = new ColorValue("InvisibleColor", Color.RED);
 
     // 3. 装备显示 (仅在 2D 模式下有效)
-    public BooleanValue showArmor = new BooleanValue("Armor", true).setVisibility(() -> mode.is("2D"));
+    public BooleanValue showArmor = new BooleanValue("Armor", true).setVisibility(() -> !mode.is("Box3D"));
 
     public ESPMod() {
         super("ESP", Category.RENDER);
-        addValues(mode, visibleColor, invisibleColor, showArmor);
+        visibleColor.setVisibility(() -> !themeColor.getValue());
+        invisibleColor.setVisibility(() -> !themeColor.getValue());
+        addValues(themeColor, mode, visibleColor, invisibleColor, showArmor);
     }
 
     @Override
@@ -52,10 +57,10 @@ public class ESPMod extends Mod {
         try (RenderState state = RenderState.capture()) {
             for (Entity entity : mc.theWorld.loadedEntityList) {
                 if (TargetRules.canRender(entity, true, false, false, true)) {
-                    Color color = entity.isInvisible() ? invisibleColor.getColor() : visibleColor.getColor();
+                    Color color = cn.sux1ng.client.ui.MeowTheme.effect(entity.isInvisible() ? invisibleColor.getColor() : visibleColor.getColor(), themeColor.getValue(), entity.isInvisible() ? 1.5 : 0);
                     if (mode.is("Box3D")) {
                         renderBox3D((EntityLivingBase) entity, color, partialTicks);
-                    } else if (mode.is("2D")) {
+                    } else {
                         renderBox2D((EntityLivingBase) entity, color, partialTicks);
                     }
                 }
@@ -123,10 +128,17 @@ public class ESPMod extends Mod {
             double width = height / 2.0;
             double left = posTop[0] - width / 2.0;
             double right = posTop[0] + width / 2.0;
-            drawRect(left, topScreenY, right, topScreenY + 1, color.getRGB());
-            drawRect(left, botScreenY - 1, right, botScreenY, color.getRGB());
-            drawRect(left, topScreenY, left + 1, botScreenY, color.getRGB());
-            drawRect(right - 1, topScreenY, right, botScreenY, color.getRGB());
+            if(mode.is("Corners")) {
+                double corner=Math.min(width*.28,12);
+                for(int side=0;side<2;side++) for(int end=0;end<2;end++) {
+                    double xx=side==0?left:right,yy=end==0?topScreenY:botScreenY;
+                    cn.sux1ng.client.util.DrawUtil.line(xx,yy,xx+(side==0?corner:-corner),yy,1.5,color.getRGB());
+                    cn.sux1ng.client.util.DrawUtil.line(xx,yy,xx,yy+(end==0?corner:-corner),1.5,color.getRGB());
+                }
+            } else cn.sux1ng.client.util.DrawUtil.drawRoundedOutline(left,topScreenY,width,height,3,1,color.getRGB());
+            double ratio=Float.isFinite(entity.getHealth())&&entity.getMaxHealth()>0?Math.max(0,Math.min(1,entity.getHealth()/entity.getMaxHealth())):0;
+            cn.sux1ng.client.util.DrawUtil.drawRoundedRect(left-4,topScreenY,2,height,1,0x55000000);
+            cn.sux1ng.client.util.DrawUtil.drawRoundedRect(left-4,botScreenY-height*ratio,2,height*ratio,1,cn.sux1ng.client.ui.MeowTheme.health(ratio));
 
             if (showArmor.getValue()) {
                 renderArmor(entity, (float)right + 2, (float)topScreenY, (float)height);

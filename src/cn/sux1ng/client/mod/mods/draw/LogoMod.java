@@ -8,7 +8,7 @@ import cn.sux1ng.client.util.DrawUtil;
 import cn.sux1ng.client.value.ModeValue;
 import cn.sux1ng.client.value.NumberValue;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
+import cn.sux1ng.client.ui.UiFont;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -26,17 +26,18 @@ public class LogoMod extends Mod {
 
     @Override
     public void draw() {
-        FontRenderer font = mc.fontRendererObj;
+        UiFont font = UiFont.get();
         int left = x.getValue().intValue();
         int top = y.getValue().intValue();
         MeowTheme.Palette theme = MeowTheme.current();
 
         if (mode.is("Normal")) {
-            int width = font.getStringWidth(MeowClient.NAME) + font.getStringWidth(MeowClient.VERSION) + 26;
-            MeowTheme.panel(left, top, width, 23, 8);
-            font.drawStringWithShadow(MeowClient.NAME, left + 9, top + 7, theme.text);
+            int width = font.getStringWidth(MeowClient.NAME) + font.getStringWidth(MeowClient.VERSION) + 38;
+            MeowTheme.panel(left, top, width, 25, 9);
+            DrawUtil.drawRoundedRect(left + width - font.getStringWidth(MeowClient.VERSION) - 20, top + 5, font.getStringWidth(MeowClient.VERSION) + 12, 15, 5, theme.accentSoft);
+            font.drawStringWithShadow(MeowClient.NAME, left + 9, top + 8, theme.text);
             font.drawString(MeowClient.VERSION, left + width - font.getStringWidth(MeowClient.VERSION) - 9,
-                    top + 7, theme.muted);
+                    top + 8, theme.accent);
         } else if (mode.is("Sense")) {
             font.drawStringWithShadow("M", left, top, theme.accent);
             font.drawStringWithShadow("eowClient " + MeowClient.VERSION,
@@ -49,7 +50,7 @@ public class LogoMod extends Mod {
             DrawUtil.drawRoundedOutline(left, top, width, 20, 7, 1, theme.outline);
             DrawUtil.drawGradientHorizontal(left + 7, top + 2, width - 14, 2,
                     theme.accent, theme.secondary);
-            font.drawStringWithShadow(text, left + 7, top + 7, theme.text);
+            font.drawStringWithShadow(text, left + 7, top + 8, theme.text);
         } else {
             font.drawStringWithShadow(MeowClient.NAME + " " + MeowClient.VERSION,
                     left, top, theme.text);

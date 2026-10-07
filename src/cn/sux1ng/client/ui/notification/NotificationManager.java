@@ -14,6 +14,7 @@ public class NotificationManager {
         // 默认显示 2.5 秒，根据文字长度适当增加
         long duration = 2000 + description.length() * 20L;
         notifications.add(new Notification(title, description, type, duration));
+        while(notifications.size()>4) notifications.remove(0);
     }
 
     // 在 Render2D 事件中调用这个方法

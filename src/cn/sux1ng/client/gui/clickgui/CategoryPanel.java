@@ -7,7 +7,7 @@ import cn.sux1ng.client.ui.ClientLanguage;
 import cn.sux1ng.client.ui.MeowTheme;
 import cn.sux1ng.client.util.DrawUtil;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
+import cn.sux1ng.client.ui.UiFont;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,8 +15,8 @@ import java.util.List;
 public class CategoryPanel {
     public int x, y;
     private final Category category;
-    private final int width = 94;
-    private final int height = 24;
+    private final int width = 118;
+    private final int height = 28;
 
     private int prevX, prevY;
     private boolean press;
@@ -44,15 +44,12 @@ public class CategoryPanel {
         hovered = mouseX >= x && mouseY >= y && mouseX < x + this.width && mouseY < this.y + this.height;
 
         MeowTheme.Palette theme = MeowTheme.current();
-        DrawUtil.drawRoundedRect(x + 1, y + 2, width, height, 8, 0x45000000);
-        DrawUtil.drawRoundedRect(x, y, width, height, 8, hovered ? theme.hover : theme.surface);
-        DrawUtil.drawRoundedOutline(x, y, width, height, 8, 1, theme.outline);
-        DrawUtil.drawRoundedRect(x + 6, y + 6, 3, height - 12, 2, theme.accent);
-
-        FontRenderer fr = Minecraft.getMinecraft().fontRendererObj;
-        String title = ClientLanguage.category(category);
-        fr.drawStringWithShadow(title, x + (width / 2 - fr.getStringWidth(title) / 2),
-                y + (height / 2 - fr.FONT_HEIGHT / 2), theme.text);
+        MeowTheme.panel(x,y,width,getContentHeight(),9);
+        DrawUtil.drawRoundedRect(x+3,y+3,width-6,height-6,7,hovered?theme.hover:theme.card);
+        cn.sux1ng.client.ui.ClientIcons.category(category,x+14,y+14,theme.accent);
+        UiFont fr=UiFont.get();
+        fr.drawString(ClientLanguage.category(category),x+27,y+10,theme.text);
+        cn.sux1ng.client.ui.ClientIcons.chevron(x+width-12,y+14,displayMod,theme.muted);
 
         // 展开模块列表
         if (displayMod) {
