@@ -1,0 +1,25 @@
+diff --git a/src/net/minecraft/client/network/NetHandlerPlayClient.java b/src/net/minecraft/client/network/NetHandlerPlayClient.java
+--- a/src/net/minecraft/client/network/NetHandlerPlayClient.java
++++ b/src/net/minecraft/client/network/NetHandlerPlayClient.java
+@@ -506,7 +506,9 @@
+ 
+         if (entity != null)
+         {
+-            entity.setVelocity((double)packetIn.getMotionX() / 8000.0D, (double)packetIn.getMotionY() / 8000.0D, (double)packetIn.getMotionZ() / 8000.0D);
++            cn.sux1ng.client.mod.mods.combat.VelocityMod.applyEntityVelocity(entity, this.gameController.thePlayer,
++                    (double)packetIn.getMotionX() / 8000.0D, (double)packetIn.getMotionY() / 8000.0D,
++                    (double)packetIn.getMotionZ() / 8000.0D);
+         }
+     }
+ 
+@@ -1089,8 +1091,7 @@
+         PacketThreadUtil.checkThreadAndEnqueue(packetIn, this, this.gameController);
+         Explosion explosion = new Explosion(this.gameController.theWorld, (Entity)null, packetIn.getX(), packetIn.getY(), packetIn.getZ(), packetIn.getStrength(), packetIn.getAffectedBlockPositions());
+         explosion.doExplosionB(true);
+-        this.gameController.thePlayer.motionX += (double)packetIn.func_149149_c();
+-        this.gameController.thePlayer.motionY += (double)packetIn.func_149144_d();
+-        this.gameController.thePlayer.motionZ += (double)packetIn.func_149147_e();
++        cn.sux1ng.client.mod.mods.combat.VelocityMod.applyExplosionVelocity(this.gameController.thePlayer,
++                (double)packetIn.func_149149_c(), (double)packetIn.func_149144_d(), (double)packetIn.func_149147_e());
+     }
+ 

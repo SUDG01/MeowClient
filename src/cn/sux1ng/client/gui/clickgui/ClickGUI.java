@@ -38,9 +38,11 @@ public class ClickGUI extends GuiScreen {
         MeowTheme.backdrop(width, height);
         handleScroll(mouseY);
         MeowTheme.panel(12, 10, width - 24, 34, 10);
-        UiFont.get().drawStringWithShadow(MeowClient.NAME, 24, 19, theme.text);
-        UiFont.get().drawString(MeowClient.VERSION,
-                31 + UiFont.get().getStringWidth(MeowClient.NAME), 19, theme.muted);
+        UiFont font = UiFont.get();
+        float titleY = font.centeredY(10, 34);
+        font.drawStringWithShadow(MeowClient.NAME, 24, titleY, theme.text);
+        font.drawString(MeowClient.VERSION,
+                31 + font.getStringWidth(MeowClient.NAME), titleY, theme.muted);
         if (maxScrollX() > 0) {
             int trackX = width - 102;
             DrawUtil.drawRoundedRect(trackX, 35, 82, 3, 1, theme.outline);
@@ -67,8 +69,8 @@ public class ClickGUI extends GuiScreen {
         SkinAvatar.draw(mc, avatarX, avatarY, 17, avatarHover);
         DrawUtil.drawRoundedRect(59, height - 44, 108, 27, 7,
                 avatarHover ? theme.hover : theme.card);
-        UiFont.get().drawStringWithShadow(ClientLanguage.ui("ClientSetting"),
-                67, height - 35, theme.text);
+        font.drawStringWithShadow(font.trimStringToWidth(ClientLanguage.ui("ClientSetting"), 92),
+                67, font.centeredY(height - 44, 27), theme.text);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 

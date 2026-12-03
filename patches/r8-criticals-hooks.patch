@@ -1,0 +1,11 @@
+diff --git a/src/net/minecraft/client/Minecraft.java b/src/net/minecraft/client/Minecraft.java
+--- a/src/net/minecraft/client/Minecraft.java
++++ b/src/net/minecraft/client/Minecraft.java
+@@ -1558,6 +1558,7 @@
+         {
+             cn.sux1ng.client.events.EventManager.call(new ClickEvent(ClickEvent.ClickType.LEFT));
+ 
++            if (cn.sux1ng.client.mod.mods.combat.CriticalsMod.deferClick(this.objectMouseOver)) return;
+             this.thePlayer.swingItem();
+ 
+             if (this.objectMouseOver == null)

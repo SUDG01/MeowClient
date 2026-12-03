@@ -45,8 +45,8 @@ public class ModPanel {
         UiFont fr = UiFont.get();
         int textColor = mod.isEnable() ? theme.text : theme.muted;
         String text = binding ? ClientLanguage.ui("Press key...") : ClientLanguage.module(mod);
-        fr.drawStringWithShadow(fr.trimStringToWidth(text, width - 17), x + 9,
-                y + (height / 2f - fr.FONT_HEIGHT / 2f), textColor);
+        fr.drawStringWithShadow(fr.trimStringToWidth(text, width - 23), x + 9,
+                fr.centeredY(y + 2, height - 3), textColor);
         DrawUtil.drawCircle(x + width - 9, y + height / 2.0, 2.5,
                 mod.isEnable() ? theme.accent : theme.outline);
 
@@ -56,13 +56,13 @@ public class ModPanel {
         if (extended) {
             int sy = y + height;
             DrawUtil.drawRoundedRect(x + 1, sy, width - 2, 15, 4, theme.sidebar);
-            fr.drawStringWithShadow(ClientLanguage.ui("Bind") + ": " + ClientLanguage.bindMode(mod.getBindMode()),
-                    x + 5, sy + 4, theme.text);
+            String bind = ClientLanguage.ui("Bind") + ": " + ClientLanguage.bindMode(mod.getBindMode());
+            fr.drawStringWithShadow(fr.trimStringToWidth(bind, width - 10), x + 5, fr.centeredY(sy, 15), theme.text);
             sy += 15;
             DrawUtil.drawRoundedRect(x + 1, sy, width - 2, 15, 4, theme.sidebar);
             String key = binding ? ClientLanguage.ui("Press key...") : Keyboard.getKeyName(mod.getKey());
             fr.drawStringWithShadow(fr.trimStringToWidth(ClientLanguage.ui("Key") + ": " + key, width - 10),
-                    x + 5, sy + 4, theme.muted);
+                    x + 5, fr.centeredY(sy, 15), theme.muted);
             sy += 15;
             for (Value<?> value : mod.getValues()) {
                 if (!value.isVisible()) continue;
@@ -81,7 +81,8 @@ public class ModPanel {
         if (value instanceof ValueGroup) {
             ValueGroup g = (ValueGroup) value;
             DrawUtil.drawRoundedRect(x + 1, sy, width - 2, 12, 3, theme.card);
-            fr.drawStringWithShadow("§l" + ClientLanguage.value(g), x + 5, sy + 2, theme.secondary);
+            fr.drawStringWithShadow(fr.trimStringToWidth("§l" + ClientLanguage.value(g), width - 10),
+                    x + 5, fr.centeredY(sy, 12), theme.secondary);
             sy += 12;
             for (Value<?> child : g.getChildren()) {
                 if (!child.isVisible()) continue;
@@ -95,25 +96,32 @@ public class ModPanel {
         // --- NumberValue ---
         if (value instanceof NumberValue) {
             NumberValue num = (NumberValue) value;
-            double cur = num.getValue();
+            int trackX = x + 5;
+            int trackWidth = Math.max(1, width - 10);
+            int trackTop = sy + sh - 4;
             double range = num.getMax() - num.getMin();
-            double tw = range == 0 ? width - 10 : (width - 10) * (cur - num.getMin()) / range;
-            DrawUtil.drawRoundedRect(x + 5, sy + sh - 4, width - 10, 2, 1, theme.outline);
-            DrawUtil.drawRoundedRect(x + 5, sy + sh - 4, tw, 2, 1, theme.accent);
-            fr.drawStringWithShadow(fr.trimStringToWidth(ClientLanguage.value(num) + ": " + num.getValue(), width - 10),
-                    x + 5, sy + 2, theme.text);
             if (draggingNumber == num) {
-                double pct = (mx - (x + 4)) / (double)(width - 8);
-                double val = num.getMin() + (num.getMax() - num.getMin()) * Math.max(0, Math.min(1, pct));
-                num.setValue(val);
+                double fraction = Math.max(0, Math.min(1, (mx - trackX) / (double) trackWidth));
+                num.setValue(num.getMin() + range * fraction);
             }
+            double filled = range == 0 ? trackWidth : trackWidth * (num.getValue() - num.getMin()) / range;
+            DrawUtil.drawRoundedRect(trackX, trackTop, trackWidth, 2, 1, theme.outline);
+            DrawUtil.drawRoundedRect(trackX, trackTop, filled, 2, 1, theme.accent);
+            String number = java.math.BigDecimal.valueOf(num.getValue()).stripTrailingZeros().toPlainString();
+            number = fr.trimStringToWidth(number, trackWidth / 2);
+            int numberX = trackX + trackWidth - fr.getStringWidth(number);
+            float textY = fr.centeredY(sy, trackTop - sy);
+            fr.drawStringWithShadow(fr.trimStringToWidth(ClientLanguage.value(num), numberX - trackX - 5),
+                    trackX, textY, theme.text);
+            fr.drawStringWithShadow(number, numberX, textY, theme.text);
         }
         // --- BooleanValue ---
         else if (value instanceof BooleanValue) {
             BooleanValue bool = (BooleanValue) value;
-            fr.drawStringWithShadow(fr.trimStringToWidth(ClientLanguage.value(bool), width - 30),
-                    x + 5, sy + 4, theme.text);
-            int swX = x + width - 24, swY = sy + 3;
+            fr.drawStringWithShadow(fr.trimStringToWidth(ClientLanguage.value(bool), width - 34),
+                    x + 5, fr.centeredY(sy, sh), theme.text);
+            int swX = x + width - 24;
+            float swY = sy + (sh - 10) / 2f;
             DrawUtil.drawRoundedRect(swX, swY, 20, 10, 5, bool.getValue() ? theme.accentSoft : theme.card);
             DrawUtil.drawCircle(bool.getValue() ? swX + 15 : swX + 5, swY + 5, 3, theme.text);
         }
@@ -121,22 +129,23 @@ public class ModPanel {
         else if (value instanceof ModeValue) {
             ModeValue mode = (ModeValue) value;
             String label = ClientLanguage.value(mode) + ": " + ClientLanguage.mode(mode);
-            fr.drawStringWithShadow(fr.trimStringToWidth(label, width - 10), x + 5, sy + 4, theme.text);
+            fr.drawStringWithShadow(fr.trimStringToWidth(label, width - 10), x + 5, fr.centeredY(sy, sh), theme.text);
         }
         // --- ColorValue ---
         else if (value instanceof ColorValue) {
             ColorValue cv = (ColorValue) value;
             fr.drawStringWithShadow(fr.trimStringToWidth(ClientLanguage.value(cv), width - 29),
-                    x + 5, sy + 4, theme.text);
+                    x + 5, fr.centeredY(sy, sh), theme.text);
             int cbX = x + width - 16;
-            DrawUtil.drawRoundedRect(cbX, sy + 2, 12, 10, 2, cv.getRGB());
-            DrawUtil.drawRoundedOutline(cbX - 1, sy + 1, 14, 12, 3, 1, theme.text);
+            float cbY = sy + (sh - 10) / 2f;
+            DrawUtil.drawRoundedRect(cbX, cbY, 12, 10, 2, cv.getRGB());
+            DrawUtil.drawRoundedOutline(cbX - 1, cbY - 1, 14, 12, 3, 1, theme.text);
         }
         // --- TextValue ---
         else if (value instanceof TextValue) {
             TextValue tv = (TextValue) value;
             String text = ClientLanguage.value(tv) + ": " + tv.getValue() + (editingText == tv ? "|" : "");
-            fr.drawStringWithShadow(fr.trimStringToWidth(text, width - 10), x + 5, sy + 4, theme.text);
+            fr.drawStringWithShadow(fr.trimStringToWidth(text, width - 10), x + 5, fr.centeredY(sy, sh), theme.text);
         }
         return sy + sh;
     }

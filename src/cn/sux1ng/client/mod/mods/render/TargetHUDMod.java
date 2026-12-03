@@ -25,7 +25,16 @@ public class TargetHUDMod extends Mod {
     public NumberValue y = new NumberValue("Y", 100.0, 0.0, 1000.0, 1.0);
     public ModeValue style = new ModeValue("Style", "Neon", new String[]{"Neon", "Simple"});
 
-    private double hpWidth = 0;
+    private static final double HEALTH_BAR_WIDTH = 90;
+    private static final int LOSS_COLOR = 0xFFEF829D;
+    private static final long LOSS_HOLD_NANOS = 100_000_000L;
+    private static final long LOSS_FADE_NANOS = 420_000_000L;
+
+    private double hpWidth;
+    private double previousHealthWidth;
+    private float previousHealth;
+    private double lossStartWidth;
+    private long lossStartTime;
     private EntityLivingBase previousTarget;
     private EntityLivingBase failedPortrait;
     private long lastFrame;
@@ -37,7 +46,12 @@ public class TargetHUDMod extends Mod {
 
     @Override public void enable() { resetHealth(); }
     @Override public void disable() { resetHealth(); }
-    private void resetHealth() { hpWidth = 0; previousTarget = null; failedPortrait = null; lastFrame = 0; }
+    private void resetHealth() {
+        hpWidth = 0;
+        lossStartWidth = 0;
+        previousTarget = null;
+        failedPortrait = null;
+    }
 
     public EntityLivingBase getDisplayTarget() {
         if (mc == null || mc.thePlayer == null || MeowClient.modManager == null) return null;
@@ -60,22 +74,51 @@ public class TargetHUDMod extends Mod {
         EntityLivingBase target = getDisplayTarget();
         if (target == null) { resetHealth(); return; }
         // Sample health once; servers can publish health and maximum-health attributes separately.
-        float health = safeHealth(target.getHealth()), maxHealth = target.getMaxHealth();
-        double targetWidth = 90 * healthFraction(health, maxHealth);
-        if (previousTarget != target) failedPortrait = null;
-        if (previousTarget != target || !Double.isFinite(hpWidth)) hpWidth = targetWidth;
-        else hpWidth += (targetWidth - hpWidth) * (1 - Math.exp(-Math.min(.1, (System.nanoTime() - lastFrame) / 1e9) * 9));
-        lastFrame = System.nanoTime();
-        previousTarget = target;
+        float rawHealth = target.getHealth(), maxHealth = target.getMaxHealth();
+        float health = safeHealth(rawHealth);
+        long now = System.nanoTime();
+        updateHealth(target, rawHealth, maxHealth, now);
 
         if (style.is("Neon")) {
-            renderNeon(target, health, maxHealth);
+            renderNeon(target, health, maxHealth, now);
         } else {
-            renderSimple(target, health);
+            renderSimple(target, health, now);
         }
     }
 
-    private void renderNeon(EntityLivingBase target, float health, float maxHealth) {
+    private void updateHealth(EntityLivingBase target, float health, float maxHealth, long now) {
+        boolean valid = Float.isFinite(health) && Float.isFinite(maxHealth) && maxHealth > 0;
+        double targetWidth = HEALTH_BAR_WIDTH * healthFraction(health, maxHealth);
+        if (previousTarget != target || !Double.isFinite(hpWidth)) {
+            failedPortrait = null;
+            lossStartWidth = 0;
+            hpWidth = targetWidth;
+        } else {
+            // Only a real health decrease with a valid bar produces a damage trail.
+            if (valid && Float.isFinite(previousHealth) && health < previousHealth && targetWidth < previousHealthWidth) {
+                lossStartWidth = Math.max(previousHealthWidth, lossWidth(now));
+                lossStartTime = now;
+            } else if (!valid || health > previousHealth || targetWidth > previousHealthWidth) {
+                lossStartWidth = 0;
+            }
+            hpWidth += (targetWidth - hpWidth) * (1 - Math.exp(-Math.min(.1, (now - lastFrame) / 1e9) * 9));
+        }
+        previousHealth = health;
+        previousHealthWidth = targetWidth;
+        previousTarget = target;
+        lastFrame = now;
+    }
+
+    private double lossProgress(long now) {
+        return Math.max(0, Math.min(1, (now - lossStartTime - LOSS_HOLD_NANOS) / (double) LOSS_FADE_NANOS));
+    }
+
+    private double lossWidth(long now) {
+        double remaining = 1 - lossProgress(now);
+        return hpWidth + Math.max(0, lossStartWidth - hpWidth) * remaining * remaining;
+    }
+
+    private void renderNeon(EntityLivingBase target, float health, float maxHealth, long now) {
         MeowTheme.Palette theme = MeowTheme.current();
         float startX = x.getValue().floatValue();
         float startY = y.getValue().floatValue();
@@ -110,24 +153,41 @@ public class TargetHUDMod extends Mod {
         }
         if(failedPortrait==target) cn.sux1ng.client.ui.ClientIcons.category(Category.PLAYER,(int)(startX+27),(int)(startY+28),theme.muted);
         UiFont font=UiFont.get();
-        font.drawString(font.trimStringToWidth(target.getName(),94),startX+56,startY+10,theme.text);
+        float contentX = startX + 56;
+        DrawUtil.drawRoundedRect(startX+50,startY+10,1,38,.5,theme.outline);
+        font.drawString(font.trimStringToWidth(target.getName(),94),contentX,startY+10,theme.text);
         String hpStr=String.format(java.util.Locale.ROOT,"%.1f",health)+(ClientLanguage.isChinese()?" 生命":" HP");
-        font.drawString(font.trimStringToWidth(hpStr,94),startX+56,startY+24,theme.muted);
-        MeowTheme.progress(startX+56,startY+39,90,5,hpWidth/90,getHealthColor(health,maxHealth));
+        font.drawString(font.trimStringToWidth(hpStr,94),contentX,startY+24,theme.muted);
+        double barY = startY + 39;
+        DrawUtil.drawRoundedRect(contentX, barY, HEALTH_BAR_WIDTH, 6, 3, theme.outline);
+        double trailWidth = lossWidth(now);
+        if (trailWidth > hpWidth) {
+            DrawUtil.drawRoundedRect(contentX, barY, trailWidth, 6, 3, MeowTheme.withAlpha(LOSS_COLOR, lossAlpha(now, 156)));
+        }
+        int healthColor = getHealthColor(health, maxHealth);
+        DrawUtil.roundedGradient(contentX, barY, hpWidth, 6, 3, healthColor, DrawUtil.blend(healthColor, theme.secondary, .45f));
         float absorption=target.getAbsorptionAmount();
         if(Float.isFinite(absorption)&&absorption>0) {
             double amount=Float.isFinite(maxHealth)&&maxHealth>0?Math.min(1,absorption/maxHealth):0;
-            DrawUtil.drawRoundedRect(startX+56,startY+47,90*amount,2,1,0xFFF2D5A2);
+            DrawUtil.drawRoundedRect(contentX,startY+48,HEALTH_BAR_WIDTH*amount,2,1,0xFFF2D5A2);
         }
     }
 
-    private void renderSimple(EntityLivingBase target, float health) {
+    private int lossAlpha(long now, int peakAlpha) {
+        return (int) Math.round(peakAlpha * (1 - lossProgress(now)));
+    }
+
+    private void renderSimple(EntityLivingBase target, float health, long now) {
         float startX = x.getValue().floatValue();
         float startY = y.getValue().floatValue();
         String text = target.getName() + " §c" + (int)health + "❤";
         int strWidth = UiFont.get().getStringWidth(text);
         DrawUtil.drawRoundedRect(startX - 3, startY - 3, strWidth + 10, 15, 4,
                 MeowTheme.current().surface);
+        if (lossStartWidth > 0 && lossProgress(now) < 1) {
+            DrawUtil.drawRoundedOutline(startX - 3, startY - 3, strWidth + 10, 15, 4, 1,
+                    MeowTheme.withAlpha(LOSS_COLOR, lossAlpha(now, 120)));
+        }
         UiFont.get().drawStringWithShadow(text, startX + 2, startY,
                 MeowTheme.current().text);
     }

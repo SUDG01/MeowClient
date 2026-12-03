@@ -13,28 +13,31 @@ import cn.sux1ng.client.value.NumberValue;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.attributes.IAttributeInstance;
 import net.minecraft.world.World;
 
 import java.awt.Color;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
-/** Floating hit damage: observed health changes replace an explicitly labelled estimate. */
+/** Displays observed health loss after a local attack attempt. */
 public class DamageParticlesMod extends Mod {
+    private static final long CONFIRMATION_MS = 750;
+    private static final int MAX_ENTRIES = 64;
     public NumberValue fontSize = new NumberValue("Size", 2.0, 1.0, 5.0, 0.5);
     public NumberValue lifeTime = new NumberValue("Duration", 1500, 500, 5000, 250);
     public ColorValue textColor = new ColorValue("Color", new Color(255, 80, 80));
 
     private final List<DamageParticle> particles = new ArrayList<>();
+    private final Map<EntityLivingBase, PendingHit> pendingHits = new LinkedHashMap<>();
     private final DecimalFormat format = new DecimalFormat("0.0", DecimalFormatSymbols.getInstance(Locale.ROOT));
     private final LongSupplier clock;
     private World world;
@@ -51,7 +54,12 @@ public class DamageParticlesMod extends Mod {
     @Override public void enable() { clear(); }
     @Override public void disable() { clear(); }
 
-    private void clear() { particles.clear(); world = null; player = null; }
+    private void clear() {
+        particles.clear();
+        pendingHits.clear();
+        world = null;
+        player = null;
+    }
 
     private boolean syncWorld() {
         if (mc == null || mc.thePlayer == null || mc.theWorld == null) { clear(); return false; }
@@ -66,28 +74,47 @@ public class DamageParticlesMod extends Mod {
         if (!syncWorld() || event.getPlayer() != player || !(event.getTarget() instanceof EntityLivingBase)) return;
         EntityLivingBase target = (EntityLivingBase) event.getTarget();
         if (target.worldObj != world || !TargetRules.canRender(target)) return;
-        IAttributeInstance attack = player.getEntityAttribute(SharedMonsterAttributes.attackDamage);
-        float estimate = attack == null ? 1f : (float) attack.getAttributeValue();
-        estimate += EnchantmentHelper.func_152377_a(player.getHeldItem(), target.getCreatureAttribute());
-        particles.add(new DamageParticle(target, Math.max(0, estimate), clock.getAsLong()));
-        while (particles.size() > 64) particles.remove(0);
+        long now = clock.getAsLong();
+        observeDamage(now);
+        float health = target.getHealth();
+        if (!Float.isFinite(health) || health <= 0) return;
+        pendingHits.remove(target);
+        pendingHits.put(target, new PendingHit(health, now));
+        if (pendingHits.size() > MAX_ENTRIES) {
+            Iterator<EntityLivingBase> targets = pendingHits.keySet().iterator();
+            targets.next();
+            targets.remove();
+        }
     }
 
     @Override
     public void update() {
-        if (!syncWorld()) return;
-        long now = clock.getAsLong();
-        particles.removeIf(particle -> now - particle.startTime >= lifeTime.getValue().longValue());
-        for (DamageParticle particle : particles) {
-            if (!particle.estimated || now - particle.startTime > 500) continue;
-            float health = particle.target.getHealth();
-            if (health < particle.healthBefore) {
-                particle.value = particle.healthBefore - health;
-                particle.estimated = false;
-                // One observed health delta belongs to one pending hit, rather than every hit.
-                for (DamageParticle pending : particles) {
-                    if (pending.target == particle.target && pending.estimated) pending.healthBefore = health;
-                }
+        if (syncWorld()) observeDamage(clock.getAsLong());
+    }
+
+    private void observeDamage(long now) {
+        Iterator<Map.Entry<EntityLivingBase, PendingHit>> entries = pendingHits.entrySet().iterator();
+        while (entries.hasNext()) {
+            Map.Entry<EntityLivingBase, PendingHit> entry = entries.next();
+            EntityLivingBase target = entry.getKey();
+            PendingHit hit = entry.getValue();
+            if (target.worldObj != world || now - hit.attackTime > CONFIRMATION_MS) {
+                entries.remove();
+                continue;
+            }
+            float health = target.getHealth();
+            if (!Float.isFinite(health) || health < 0) {
+                entries.remove();
+                continue;
+            }
+            if (health < hit.health) {
+                particles.add(new DamageParticle(target, hit.health - health, now));
+                if (particles.size() > MAX_ENTRIES) particles.remove(0);
+                entries.remove();
+            } else if (target.isDead) {
+                entries.remove();
+            } else {
+                hit.health = health;
             }
         }
     }
@@ -116,7 +143,7 @@ public class DamageParticlesMod extends Mod {
                 GlStateManager.rotate(rm.playerViewX * (mc.gameSettings.thirdPersonView == 2 ? -1 : 1), 1, 0, 0);
                 float scale = fontSize.getValue().floatValue() * 0.02f;
                 GlStateManager.scale(-scale, -scale, scale);
-                String text = (particle.estimated ? "~" : "") + format.format(particle.value);
+                String text = format.format(particle.value);
                 UiFont.get().drawStringWithShadow(text, -UiFont.get().getStringWidth(text) / 2f, 0,
                         new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha).getRGB());
                 GlStateManager.popMatrix();
@@ -124,16 +151,27 @@ public class DamageParticlesMod extends Mod {
         }
     }
 
+    private static final class PendingHit {
+        float health;
+        final long attackTime;
+
+        PendingHit(float health, long attackTime) {
+            this.health = health;
+            this.attackTime = attackTime;
+        }
+    }
+
     private static final class DamageParticle {
-        final EntityLivingBase target;
         final double x, y, z;
         final long startTime;
-        float healthBefore, value;
-        boolean estimated = true;
-        DamageParticle(EntityLivingBase target, float estimate, long startTime) {
-            this.target = target;
-            this.x = target.posX; this.y = target.posY + target.height + 0.25; this.z = target.posZ;
-            this.healthBefore = target.getHealth(); this.value = estimate; this.startTime = startTime;
+        final float value;
+
+        DamageParticle(EntityLivingBase target, float value, long startTime) {
+            this.x = target.posX;
+            this.y = target.posY + target.height + 0.25;
+            this.z = target.posZ;
+            this.value = value;
+            this.startTime = startTime;
         }
     }
 }

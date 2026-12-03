@@ -1,5 +1,6 @@
 package cn.sux1ng.client.mod.mods.movement;
 
+import cn.sux1ng.client.MeowClient;
 import cn.sux1ng.client.mod.Category;
 import cn.sux1ng.client.mod.Mod;
 import cn.sux1ng.client.value.BooleanValue;
@@ -23,33 +24,39 @@ public class SprintMod extends Mod {
     @Override
     public void update() {
         Minecraft mc = Minecraft.getMinecraft();
-
         if (mc.thePlayer == null || mc.theWorld == null) return;
+        if (mc.currentScreen != null) {
+            if (mc.thePlayer.isSprinting()) mc.thePlayer.setSprinting(false);
+            return;
+        }
 
         boolean isAttacking = mc.thePlayer.swingProgress > 0 &&
                 mc.objectMouseOver != null &&
                 mc.objectMouseOver.entityHit != null;
 
+        NoSlowMod noSlow = MeowClient.modManager == null ? null : MeowClient.modManager.getByClass(NoSlowMod.class);
+        boolean canSprint = !mc.thePlayer.isUsingItem() || noSlow != null && noSlow.permitsItemSprint(mc.thePlayer);
+        boolean canSprintDuringAttack = !isAttacking || keepSprint.getValue() || KeepSprintMod.activeFor(mc.thePlayer) != null;
         boolean shouldSprint;
 
         if (mode.is("Omni")) {
             // 全方向疾跑：任意方向移动即可
             shouldSprint = (mc.thePlayer.moveForward != 0 || mc.thePlayer.moveStrafing != 0)
                     && !mc.thePlayer.isSneaking()
-                    && !mc.thePlayer.isUsingItem()
+                    && canSprint
                     && !mc.thePlayer.isCollidedHorizontally
                     && mc.thePlayer.getFoodStats().getFoodLevel() > 6
                     && !mc.thePlayer.isInWater()
-                    && (keepSprint.getValue() ? true : !isAttacking);
+                    && canSprintDuringAttack;
         } else {
             // Legit 模式：仅向前疾跑
             shouldSprint = mc.thePlayer.moveForward > 0
                     && !mc.thePlayer.isSneaking()
-                    && !mc.thePlayer.isUsingItem()
+                    && canSprint
                     && !mc.thePlayer.isCollidedHorizontally
                     && mc.thePlayer.getFoodStats().getFoodLevel() > 6
                     && !mc.thePlayer.isInWater()
-                    && (keepSprint.getValue() ? true : !isAttacking);
+                    && canSprintDuringAttack;
         }
 
         mc.thePlayer.setSprinting(shouldSprint);

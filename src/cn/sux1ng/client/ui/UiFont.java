@@ -72,6 +72,9 @@ public final class UiFont {
         }
         return text.substring(0,i);
     }
+    public float centeredY(float top, float height) {
+        return top + (height - FONT_HEIGHT) / 2f;
+    }
     public int drawString(String text,float x,float y,int color) { return drawString(text,x,y,color,false); }
     public int drawStringWithShadow(String text,float x,float y,int color) { return drawString(text,x,y,color,true); }
     public int drawString(String text,float x,float y,int color,boolean shadow) {

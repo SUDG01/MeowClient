@@ -1,6 +1,6 @@
 # MeowClient R8
 
-基于 Minecraft 1.8.9 MCP、使用 Java 8 开发的 PVP 客户端。当前注册 **43 个功能模块**，分为战斗、移动、玩家、视觉、世界、其他、信息与界面八类。
+基于 Minecraft 1.8.9 MCP、使用 Java 8 开发的 PVP 客户端。当前注册 **58 个功能模块**，分为战斗、移动、玩家、视觉、世界、其他、信息与界面八类。
 
 ## 界面与操作
 
@@ -24,6 +24,12 @@ ClickGUI 提供「窗口式」和「面板式」两种布局，共用樱粉、�
 
 默认按键：**C** 按住缩放，**V** 按住疾跑，**X** 按住边缘潜行。Smart 模式短按切换状态，长按时临时启用。
 
+## UI 与 Logo 改版
+
+主 ClickGUI 采用 NeoRaven 的「分类侧栏 + 搜索模块列表 + 详情设置区」层级作为参考，保留 MeowClient 的窗口式/面板式双布局、樱粉/暮紫/奶霜主题、搜索设置项和现有绑定交互。面板式标题栏、分类选中态与设置值卡片做了统一层级处理；不引入 NeoRaven 的 Material 依赖或模糊帧缓冲。
+
+Logo 的 **自定义标题** 对四种旧样式生效，并新增 **DynamicIsland / 灵动岛** 样式：位于屏幕顶部居中，显示标题和 FPS，鼠标悬停时平滑展开显示 Ping 或单人模式状态。旧 X/Y 和模式配置仍保留；灵动岛为屏幕锚定样式，不使用旧位置参数。
+
 ## R8 视觉更新
 
 R8 保留 MeowClient 的樱粉、暮紫、奶霜与圆形皮肤头像，以柔和配色、细线图标、花瓣和星芒统一界面和世界内效果。
@@ -43,7 +49,7 @@ R8 保留 MeowClient 的樱粉、暮紫、奶霜与圆形皮肤头像，以柔�
 - **统一配色**：上述轨迹、圆环、弹道、追踪线、ESP 与新增攻击粒子提供「跟随主题」。关闭后使用自定义颜色；Breadcrumbs 的彩虹色也位于自定义配色下。
 - **通知**：进出场与位置变化采用时间动画，长文字限制在卡片内，最多同时保留四条。
 
-旧的模块配置、内部模式名及 HUD 布局继续读取。已有配置会保留原先的样式与开关；想使用新增效果，可在 HitParticles 选择「花瓣／星芒」、JumpEffect 选择「花瓣」、ESP 选择「边角」、NameTag 选择「喵系」。R8 不需要额外 MCP 补丁。
+旧的模块配置、内部模式名及 HUD 布局继续读取。已有配置会保留原先的样式与开关；想使用新增效果，可在 HitParticles 选择「花瓣／星芒」、JumpEffect 选择「花瓣」、ESP 选择「边角」、NameTag 选择「喵系」。R8 的界面与视觉改动沿用已有 MCP 钩子。Velocity 的速度处理入口由 R8 Velocity 补丁提供。
 
 界面组织参考 [LiquidBounce 的主题与 HUD 文档](https://liquidbounce.net/docs/theme-system/hud-customization)及 [Lunar Client 的功能界面](https://www.lunarclient.com/features)；配色、绘制与交互代码在本项目实现。
 
@@ -51,18 +57,66 @@ R8 保留 MeowClient 的樱粉、暮紫、奶霜与圆形皮肤头像，以柔�
 
 | 分类 | 模块内部名 |
 | --- | --- |
-| 战斗 | AutoClicker、KillAura、Aimbot、ClickSound、NoClickDelay |
-| 移动 | Sprint、Speed、NoSlow、NoJumpDelay |
-| 玩家 | CustomCape、Animations、Derp、SkinDerp、Twerk |
-| 视觉 | ESP、NameTag、FullBright、Zoom、Tracers、Breadcrumbs、JumpEffect、HitParticles、DamageParticles、Trajectories、TNTTimer、DamageIndicator |
-| 世界 | AutoTool、Eagle、FastPlace、TimeChanger |
+| 战斗 | AutoClicker、KillAura、Aimbot、ClickSound、HitSound、NoClickDelay、Velocity、Criticals |
+| 移动 | Sprint、Speed、NoSlow、NoJumpDelay、TargetStrafe、Fly、KeepSprint |
+| 玩家 | CustomCape、Animations、Derp、SkinDerp、Twerk、InventoryManager、InventoryCleaner、AutoArmor、ChestStealer、AntiVoid、NoFall、InventoryMove |
+| 视觉 | ESP、NameTag、SelfTag、FullBright、Zoom、Tracers、Breadcrumbs、JumpEffect、HitParticles、DamageParticles、Trajectories、TNTTimer、DamageIndicator |
+| 世界 | AutoTool、Eagle、FastPlace、TimeChanger、Scaffold |
 | 其他 | AutoGG、Blatant、Target、AntiBot、Disabler |
 | 信息 | ArrayList、InfoHUD、TargetHUD、ArmorHUD、Tab、Logo |
 | 界面 | ClickGUI、BetterFont |
 
-**Blatant 默认关闭。** 它控制 KillAura、Aimbot、AutoClicker、NoClickDelay、Speed、NoSlow、NoJumpDelay、Disabler、Eagle、FastPlace、AutoTool、Derp、SkinDerp、Twerk 的启用权限。关闭 Blatant 会立即关闭正在运行的上述模块。视觉和 HUD 模块、Sprint、AutoGG 不受此开关影响。
+**Blatant 默认关闭。** 它控制 KillAura、Aimbot、AutoClicker、NoClickDelay、Velocity、Criticals、Speed、NoSlow、NoJumpDelay、Disabler、Eagle、FastPlace、AutoTool、Derp、SkinDerp、Twerk、InventoryManager、InventoryCleaner、AutoArmor、ChestStealer、Scaffold、NoFall、InventoryMove、TargetStrafe、Fly、KeepSprint 的启用权限。AntiVoid 警告模式和 SelfTag、HitSound 不受此开关限制；AntiVoid 边缘保护需要 Blatant。关闭 Blatant 会立即关闭正在运行的上述模块。视觉和 HUD 模块、Sprint、AutoGG 不受此开关影响。
 
 AutoClicker 旧的 “Blatant” 参数现显示为 **BlockHit**；旧配置仍可读取。模块设置保存在 `MeowClient/config/Mod.json`，Chinese 开关与 HUD 布局保存在 `MeowClient/config/Client.json`，路径相对于 Minecraft 数据目录。
+
+## 环绕目标、飞行与攻击保持疾跑
+
+三个模块位于「移动」分类，默认关闭，通过 Blatant 控制启用。ClickGUI 的分类、搜索和设置文字按行高对齐，数值滑块的拖动范围与轨道一致。
+
+- **TargetStrafe / 环绕目标** 优先围绕 KillAura 当前目标，也支持准星指向的有效实体。移动时可用左右键调整绕行方向。支持环绕半径和仅按住跳跃时生效。候选方向会检查障碍与脚下支撑。
+- **Fly / 飞行** 在游戏已授予飞行权限时，单按跳跃即可起飞，跳跃和潜行控制升降，双按跳跃可退出飞行。速度为游戏授予的飞行速度的百分比，默认 100%。
+- **KeepSprint / 攻击保持疾跑** 在本地攻击命中流程中保持已有的疾跑状态。默认同时保留水平速度，可单独关闭。
+
+## Velocity / 击退调节
+
+位于战斗分类，默认关闭，启用前需开启 Blatant。
+
+- **Scale / 比例缩放**：分别调整水平和垂直击退比例，默认水平 60%、垂直 100%。
+- **HorizontalOnly / 仅水平**：仅调整水平击退，对垂直分量应用原版行为。
+- **Cancel / 忽略冲量**：保留当前速度，忽略本次速度更新。
+
+可选择不限、仅地面或仅空中生效。爆炸击退单独控制，默认关闭。启用爆炸击退调节时，爆炸的音效、粒子和方块更新仍照常处理。
+
+## HitSound / 命中音效
+
+位于战斗分类。攻击后观察目标生命值下降时播放本地铃音或轻响。多人环境中只能依据客户端可见的生命值变化判断，队友造成的伤害也可能触发声音。
+
+## Criticals / 暴击辅助
+
+位于战斗分类，默认关闭，启用前需开启 Blatant。
+
+- **AutoJump / 自动跳跃**：左键点中有效目标时，地面自动起跳，待进入原版下落暴击阶段后执行这一击。
+- **JumpTiming / 下落择时**：由玩家自己起跳，空中点中目标时可等待下落再执行，地面点击照常攻击。
+- **Hop / 小跳**：在自动起跳时使用较低的起跳速度，缩短等待下落的时间。
+- **Packet / 发包**：在地面攻击时向服务器提交一次短位移，再发送常规攻击。适用于普通点击和 KillAura 的攻击入口，暴击是否生效由服务器判定。
+
+跳跃类模式会在出手前重查准星。切换手持物或失去游戏焦点会取消排队。已经在有效下落阶段的点击可立即攻击。
+
+## 玩家安全与操作
+
+- **AntiVoid / 虚空保护**：Warning 模式在下方较深范围未检测到支撑且开始下落时显示一次警告；Edge 模式在已知地面边缘附近阻止向无支撑区移动。未知或未加载区块不当作虚空，以免错误阻挡。
+- **NoFall / 摔落保护**：当玩家距离实际碰撞支撑面不足半格时，才将本次移动上报标记为落地。飞行、创造免伤、梯子、水中、骑乘以及 Scaffold/Criticals 工作时不介入。
+- **InventoryMove / 背包移动**：个人背包和含玩家物品栏的容器中可继续移动、跳跃与潜行；聊天、告示牌、书本和命令方块输入界面不接管按键。
+- **SelfTag / 自身名牌**：第三人称时复用 NameTag 的样式与生命条绘制自己；第一人称隐藏。
+
+## SkyWars 模块
+
+- **InventoryManager / 背包管理**：仅整理模式整理武器、弓、镐、斧、食物、方块；SkyWars 模式另安排末影珍珠、投掷物、金苹果。可配置武器、弓、方块的快捷栏目标位置、操作间隔和特殊物品保护；旧 Cleanup 配置回到 SkyWars 布局。
+- **InventoryCleaner / 背包清理**：打开个人背包时运行。可选「仅杂物」「杂物和较弱装备」「彻底清理」。彻底清理扩充 SkyWars 杂物清单，逐类比较武器、工具和护甲；保护手持、已穿戴、有自定义名称或非标准插件数据的物品。
+- **AutoArmor / 自动穿甲**：只补空位、综合防护、弹射物防护三种模式。背包满时保留已穿装备。背包管理和自动穿甲默认仅打开个人背包时运行。
+- **ChestStealer / 自动取箱**：打开箱子后按间隔自动转移物品，可取全部或筛选 SkyWars 常用物资。默认只接受常规箱名，可开启自定义箱名。自动关闭会在至少成功取出一件且没有后续可转移物品时触发。
+- **Scaffold / 自动搭桥**：在移动更新前按脚下边界和相邻支撑面确定落点。当前朝向能命中时直接使用，否则从支撑面上采样并选取转角最小的有效朝向。提交移动更新后按最终朝向复查方块和点击面，再放置方块。玩家主视角保持由鼠标控制。前探搭桥额外按移动方向寻找落点，跳跃垫高需要站定并按住跳跃键。支持放置间隔、仅移动时放置和快捷栏方块自动选择。自动选择后会恢复原来的手持格。
 
 ## R7 移动、物品减速与 Disabler
 
@@ -87,6 +141,7 @@ NoSlow 在原版物品使用的 0.2 输入乘子处补偿，补偿强度 0 完�
 | NoSlow 模式 | 行为 |
 | --- | --- |
 | Vanilla | 对所选剑格挡、吃喝、拉弓应用输入补偿 |
+| FullSpeed / 全速 | 所选物品的输入乘子固定为 1，并在满足食物、前进等原版条件时允许进入疾跑 |
 | Ground / Air | 分别只在地面或空中补偿 |
 | Adaptive | 地面应用设置强度，空中使用一半补偿强度 |
 | NCP | 剑格挡时在移动 PRE 释放、POST 恢复使用 |
@@ -184,7 +239,7 @@ OptiFine 或 Minecon 样式需要该玩家实际已有的相应披风；暂未�
 - **HitParticles** 由实际攻击事件触发，一次攻击生成设置数量的粒子；支持原有六种效果，在原版粒子设为最少时也能显示。
 - **Tracers** 从屏幕中心连接目标，适配第三人称和视角晃动，新增线条粗细选项。默认只追踪其他玩家；单人测试时可打开「动物」或「怪物」。
 - 修复 **ESP** 的 2D 投影污染和清空世界深度缓冲的问题，恢复各视觉模块的绘制状态，避免同时开启时互相影响。
-- **DamageParticles** 由攻击事件触发；显示已观察到的生命值差值，无法确认时以 `~` 标注武器伤害估算值。
+- **DamageParticles** 在本地攻击后短暂观察目标生命值。观察到下降时显示实际减少的生命值，未确认的攻击不生成跳字。
 - **FullBright** 正确恢复原亮度，夜视模式接入光照与雾颜色计算；不会向玩家添加药水效果。
 
 轨迹、跳跃圆环和伤害数字会在关闭模块、切换世界或更换玩家实体后清除。
@@ -197,7 +252,7 @@ OptiFine 或 Minecon 样式需要该玩家实际已有的相应披风；暂未�
 - 仓库 `lib/` 下的 JAR 依赖
 
 1. 将匹配 R4 的 MCP 源码放入 `src/net/minecraft`。该目录及本地游戏运行目录 `jars/` 被 Git 忽略。
-2. **从干净的 R4 MCP 源码开始**，依次执行 `git apply patches/r5-mcp-hooks.patch`、`git apply patches/r6-mcp-hooks.patch`、`git apply patches/r6-input-hooks.patch`、`git apply patches/r7-aim-hooks.patch`、`git apply patches/r7-visual-hooks.patch` 与 `git apply patches/r7-movement-hooks.patch`。已有 R7 视觉钩子的源码只需应用 R7 移动补丁。当前开发工作区中的钩子已经应用，无需重复执行。
+2. **从干净的 R4 MCP 源码开始**，依次执行 `git apply patches/r5-mcp-hooks.patch`、`git apply patches/r6-mcp-hooks.patch`、`git apply patches/r6-input-hooks.patch`、`git apply patches/r7-aim-hooks.patch`、`git apply patches/r7-visual-hooks.patch`、`git apply patches/r7-movement-hooks.patch`、`git apply patches/r8-velocity-hooks.patch`、`git apply patches/r8-criticals-hooks.patch`、`git apply patches/r8-criticals-packet-hooks.patch`、`git apply patches/r8-noslow-fullspeed-hooks.patch` 与 `git apply patches/r8-movement-extras-hooks.patch`。已有 R7 移动钩子的源码只需应用尚未安装的 R8 补丁。当前开发工作区中的钩子已经应用，无需重复执行。
 3. 在 IntelliJ 中把 `src/`、`resources/`、`test/` 分别设为源码、资源、测试源码目录，SDK 设为 JDK 8，并把 `lib/` 的 JAR 加入类路径。
 4. 准备 Minecraft assets 后运行 `test/Start.java`。
 

@@ -48,7 +48,7 @@ public class CategoryPanel {
         DrawUtil.drawRoundedRect(x+3,y+3,width-6,height-6,7,hovered?theme.hover:theme.card);
         cn.sux1ng.client.ui.ClientIcons.category(category,x+14,y+14,theme.accent);
         UiFont fr=UiFont.get();
-        fr.drawString(ClientLanguage.category(category),x+27,y+10,theme.text);
+        fr.drawString(fr.trimStringToWidth(ClientLanguage.category(category),width-46),x+27,fr.centeredY(y,height),theme.text);
         cn.sux1ng.client.ui.ClientIcons.chevron(x+width-12,y+14,displayMod,theme.muted);
 
         // 展开模块列表

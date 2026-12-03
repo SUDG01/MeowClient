@@ -44,43 +44,58 @@ public final class ModuleSettings {
         MeowTheme.Palette p=MeowTheme.current(); UiFont font=UiFont.get();
         try(UiClip clip=new UiClip(x,y,width,height)) {
             for(int i=0;i<rows.size();i++) {
-                Row row=rows.get(i); int top=y+row.top-scroll,left=x+row.depth*5,w=width-row.depth*5-7;
+                Row row=rows.get(i); int top=y+row.top-scroll,left=rowLeft(row),w=rowWidth(row);
+                int cardHeight=row.height-3;
                 if(top+row.height<y || top>=y+height) continue;
                 Value<?> value=row.value;
                 if(value instanceof ValueGroup) {
-                    font.drawString(ClientLanguage.value(value),left+4,top+8,p.secondary);
+                    font.drawString(font.trimStringToWidth(ClientLanguage.value(value),w-8),left+4,font.centeredY(top,row.height),p.secondary);
                     continue;
                 }
-                boolean hover=mx>=left&&mx<left+w&&my>=Math.max(y,top)&&my<Math.min(y+height,top+row.height-3);
-                DrawUtil.drawRoundedRect(left,top,w,row.height-3,6,hover?p.hover:p.card);
+                boolean hover=mx>=left&&mx<left+w&&my>=Math.max(y,top)&&my<Math.min(y+height,top+cardHeight);
+                DrawUtil.drawRoundedRect(left,top,w,cardHeight,6,hover?p.hover:p.card);
                 if(i<2) {
                     String label=ClientLanguage.ui(i==0?"Key":"Bind");
                     String result=i==0?(binding?ClientLanguage.ui("Press key..."):mod.getKey()==0?ClientLanguage.ui("None"):Keyboard.getKeyName(mod.getKey()))
                             :ClientLanguage.bindMode(mod.getBindMode());
-                    font.drawString(font.trimStringToWidth(label,w/2-8),left+7,top+8,p.muted);
-                    font.drawString(font.trimStringToWidth(result,w/2-8),left+w/2,top+8,p.text);
+                    float textY=font.centeredY(top,cardHeight);
+                    font.drawString(font.trimStringToWidth(label,w/2-8),left+7,textY,p.muted);
+                    font.drawString(font.trimStringToWidth(result,w/2-8),left+w/2,textY,p.text);
                 } else if(value instanceof BooleanValue) {
-                    font.drawString(font.trimStringToWidth(ClientLanguage.value(value),w-44),left+7,top+9,p.text);
-                    MeowTheme.toggle(left+w-31,top+7,((BooleanValue)value).getValue());
+                    font.drawString(font.trimStringToWidth(ClientLanguage.value(value),w-44),left+7,font.centeredY(top,cardHeight),p.text);
+                    MeowTheme.toggle(left+w-31,top+(cardHeight-12)/2f,((BooleanValue)value).getValue());
+                } else if(value instanceof NumberValue) {
+                    NumberValue n=(NumberValue)value;
+                    String number=number(n.getValue());
+                    int chipW=Math.min(w/2,Math.max(26,font.getStringWidth(number)+12));
+                    int chipX=left+w-chipW-6, chipY=top+3, chipHeight=15;
+                    int labelX=left+7;
+                    float textY=font.centeredY(chipY,chipHeight);
+                    font.drawString(font.trimStringToWidth(ClientLanguage.value(n),chipX-labelX-5),labelX,textY,p.muted);
+                    DrawUtil.drawRoundedRect(chipX,chipY,chipW,chipHeight,5,hover?p.hover:p.card);
+                    String chipText=font.trimStringToWidth(number,chipW-8);
+                    font.drawString(chipText,chipX+(chipW-font.getStringWidth(chipText))/2f,textY,p.text);
+                    int trackX=trackLeft(row), trackW=trackWidth(row), trackTop=top+cardHeight-6;
+                    double range=n.getMax()-n.getMin(),t=range==0?0:(n.getValue()-n.getMin())/range;
+                    MeowTheme.progress(trackX,trackTop,trackW,3,t,p.accent);
+                    DrawUtil.drawCircle(trackX+trackW*t,trackTop+1.5,3,p.accent);
                 } else {
-                    font.drawString(font.trimStringToWidth(ClientLanguage.value(value),w-14),left+7,top+5,p.muted);
-                    if(value instanceof NumberValue) {
-                        NumberValue n=(NumberValue)value;
-                        String number=number(n.getValue()); int labelW=font.getStringWidth(number);
-                        int trackW=Math.max(12,w-61);
-                        double range=n.getMax()-n.getMin(),t=range==0?0:(n.getValue()-n.getMin())/range;
-                        MeowTheme.progress(left+8,top+24,trackW,3,t,p.accent);
-                        DrawUtil.drawCircle(left+8+trackW*t,top+25.5,3,p.accent);
-                        font.drawString(number,left+w-labelW-7,top+20,p.text);
-                    } else if(value instanceof ModeValue) {
-                        font.drawString(font.trimStringToWidth(ClientLanguage.mode((ModeValue)value),w-25),left+7,top+20,p.accent);
-                        ClientIcons.chevron(left+w-10,top+24,true,p.muted);
+                    int detailTop=top+16, detailHeight=cardHeight-18;
+                    float titleY=font.centeredY(top,16), detailY=font.centeredY(detailTop,detailHeight);
+                    font.drawString(font.trimStringToWidth(ClientLanguage.value(value),w-14),left+7,titleY,p.muted);
+                    if(value instanceof ModeValue) {
+                        String mode=ClientLanguage.mode((ModeValue)value);
+                        int chipW=Math.min(w-16,Math.max(54,font.getStringWidth(mode)+24));
+                        int chipX=left+w-chipW-6;
+                        DrawUtil.drawRoundedRect(chipX,detailTop,chipW,detailHeight,6,hover?p.hover:p.accentSoft);
+                        font.drawString(font.trimStringToWidth(mode,chipW-20),chipX+7,detailY,p.accent);
+                        ClientIcons.chevron(left+w-13,detailTop+detailHeight/2,true,hover?p.secondary:p.muted);
                     } else if(value instanceof ColorValue) {
                         ColorValue c=(ColorValue)value;
-                        font.drawString("#"+c.getHexCode(),left+7,top+20,p.text);
-                        DrawUtil.drawRoundedRect(left+w-24,top+19,16,10,4,c.getRGB());
+                        font.drawString(font.trimStringToWidth("#"+c.getHexCode(),w-34),left+7,detailY,p.text);
+                        DrawUtil.drawRoundedRect(left+w-24,detailTop+(detailHeight-10)/2f,16,10,4,c.getRGB());
                     } else if(value instanceof TextValue) {
-                        font.drawString(font.trimStringToWidth(((TextValue)value).getValue()+(text==value?"|":""),w-14),left+7,top+20,p.text);
+                        font.drawString(font.trimStringToWidth(((TextValue)value).getValue()+(text==value?"|":""),w-14),left+7,detailY,p.text);
                     }
                 }
             }
@@ -112,13 +127,15 @@ public final class ModuleSettings {
     }
     private void updateSlider(int mx) {
         for(Row row:rows) if(row.value==slider) {
-            int w=width-row.depth*5-7;
-            int trackW=Math.max(12,w-61);
-            double t=Math.max(0,Math.min(1,(mx-(x+row.depth*5+8))/(double)trackW));
+            double t=Math.max(0,Math.min(1,(mx-trackLeft(row))/(double)trackWidth(row)));
             slider.setValue(slider.getMin()+t*(slider.getMax()-slider.getMin())); return;
         }
         slider=null;
     }
+    private int rowLeft(Row row) { return x+row.depth*5; }
+    private int rowWidth(Row row) { return x+width-7-rowLeft(row); }
+    private int trackLeft(Row row) { return rowLeft(row)+8; }
+    private int trackWidth(Row row) { return Math.max(1,rowWidth(row)-16); }
     public void release() { slider=null; }
     public void blur() { slider=null;text=null;binding=false; }
     public boolean key(char c,int code) {

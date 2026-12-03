@@ -101,10 +101,11 @@ public final class HudLayout {
         UiFont font = UiFont.get();
         if (mod instanceof LogoMod) {
             LogoMod logo = (LogoMod) mod;
-            float width = font.getStringWidth(MeowClient.NAME + " " + MeowClient.VERSION);
+            float width = font.getStringWidth(logo.title.getValue() + " " + MeowClient.VERSION);
             float height = font.FONT_HEIGHT;
-            if (logo.mode.is("Normal")) { width = font.getStringWidth(MeowClient.NAME) + font.getStringWidth(MeowClient.VERSION) + 38; height = 25; }
-            if (logo.mode.is("CSGO(Gamesense)")) { width = font.getStringWidth(MeowClient.NAME + " | " + Minecraft.getDebugFPS() + " FPS | 00:00:00") + 14; height = 20; }
+            if (logo.mode.is("DynamicIsland")) { width = 216; height = 36; }
+            else if (logo.mode.is("Normal")) { width = font.getStringWidth(logo.title.getValue()) + font.getStringWidth(MeowClient.VERSION) + 38; height = 25; }
+            else if (logo.mode.is("CSGO(Gamesense)")) { width = font.getStringWidth(logo.title.getValue() + " | " + Minecraft.getDebugFPS() + " FPS | 00:00:00") + 14; height = 20; }
             return new Bounds(logo.x.getValue().floatValue(), logo.y.getValue().floatValue(), width, height);
         }
         if (mod instanceof InfoHUDMod) {

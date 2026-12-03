@@ -49,7 +49,7 @@ public class NameTagMod extends Mod {
         }
     }
 
-    private void renderNameTag(EntityLivingBase entity, double x, double y, double z, float partialTicks) {
+    public void renderNameTag(EntityLivingBase entity, double x, double y, double z, float partialTicks) {
         int health = Float.isFinite(entity.getHealth()) ? Math.max(0, Math.round(entity.getHealth())) : 0;
         String hpColor = getHealthColor(health, entity.getMaxHealth());
 

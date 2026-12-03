@@ -21,8 +21,9 @@ import java.util.function.LongSupplier;
 
 /** Input compensation plus optional sword packet strategies; vanilla keeps acceleration and friction. */
 public final class NoSlowMod extends Mod {
-    public ModeValue mode = new ModeValue("Mode", "Vanilla", new String[]{"Vanilla", "Ground", "Air", "Adaptive", "NCP", "SwitchItem", "Grim"});
-    public NumberValue amount = new NumberValue("Amount", 1.0, 0, 1, 0.1);
+    public ModeValue mode = new ModeValue("Mode", "Vanilla", new String[]{"Vanilla", "Ground", "Air", "Adaptive", "NCP", "SwitchItem", "Grim", "FullSpeed"});
+    public NumberValue amount = new NumberValue("Amount", 1.0, 0, 1, 0.1)
+            .setVisibility(() -> !mode.is("FullSpeed"));
     public BooleanValue swords = new BooleanValue("Swords", true);
     public BooleanValue consume = new BooleanValue("Consume", true).setVisibility(() -> !packetMode());
     public BooleanValue bows = new BooleanValue("Bows", true).setVisibility(() -> !packetMode());
@@ -52,14 +53,22 @@ public final class NoSlowMod extends Mod {
         return true;
     }
     private boolean allowedItem() {
-        if (amount.getValue() <= 0 || !player.isUsingItem() || player.getItemInUse() == null) return false;
+        if ((!mode.is("FullSpeed") && amount.getValue() <= 0) || !player.isUsingItem() || player.getItemInUse() == null) return false;
         Item item = player.getItemInUse().getItem();
         if (packetMode()) {
             KillAuraMod aura = MeowClient.modManager == null ? null : MeowClient.modManager.getByClass(KillAuraMod.class);
             return swords.getValue() && item instanceof ItemSword && connection != null && (aura == null || !aura.isEnable() || aura.getTarget() == null);
         }
+        return supportsItem(item);
+    }
+    private boolean supportsItem(Item item) {
         return item instanceof ItemSword && swords.getValue() || item instanceof ItemBow && bows.getValue()
                 || (item instanceof ItemFood || item instanceof ItemPotion || item instanceof ItemBucketMilk) && consume.getValue();
+    }
+    boolean permitsItemSprint(EntityPlayerSP player) {
+        return isEnable() && mode.is("FullSpeed") && MovementSupport.active(mc) && player == mc.thePlayer
+                && clock.getAsLong() >= pauseUntil.get() && player.getItemInUse() != null
+                && supportsItem(player.getItemInUse().getItem());
     }
     @Override public void update() {
         if (!active()) { if (clock.getAsLong() >= pauseUntil.get()) finish(); else buffer.clear(); buffering = false; released = null; return; }
@@ -69,6 +78,11 @@ public final class NoSlowMod extends Mod {
     @EventTarget public void onSlowdown(ItemSlowdownEvent event) {
         if (mc == null || event.player != mc.thePlayer || !active() || !allowedItem()) return;
         if (mode.is("Ground") && !player.onGround || mode.is("Air") && player.onGround) return;
+        if (mode.is("FullSpeed")) {
+            event.forward = event.strafe = 1.0F;
+            event.allowSprint = true;
+            return;
+        }
         double strength = amount.getValue() * (mode.is("Adaptive") && !player.onGround ? 0.5 : 1);
         event.forward = event.strafe = (float)(0.2 + 0.8 * strength);
         if (mode.is("Grim") && !buffering && Math.hypot(player.movementInput.moveForward, player.movementInput.moveStrafe) > 1e-4) {

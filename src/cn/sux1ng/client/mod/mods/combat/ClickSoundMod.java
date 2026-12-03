@@ -27,9 +27,6 @@ public class ClickSoundMod extends Mod {
         if (event.getType() != ClickEvent.ClickType.MIDDLE) {
             float pitch = 1.0f + RandomUtils.nextFloat(0.0f, this.variation.getValue().floatValue() / 100.0f);
 
-            // 如果你想让音调有高有低 (比如 0.9 ~ 1.1)，可以用这个公式：
-            // float pitch = 1.0f + RandomUtils.nextFloat(-this.variation.getValue().floatValue()/100.0f, this.variation.getValue().floatValue()/100.0f);
-
             switch (this.mode.getValue()) {
                 case "Normal":
                     SoundUtil.playsound("nc.wav", this.volume.getValue().floatValue(), pitch);

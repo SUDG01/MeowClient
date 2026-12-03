@@ -1,0 +1,40 @@
+diff --git a/src/net/minecraft/client/entity/EntityPlayerSP.java b/src/net/minecraft/client/entity/EntityPlayerSP.java
+--- a/src/net/minecraft/client/entity/EntityPlayerSP.java
++++ b/src/net/minecraft/client/entity/EntityPlayerSP.java
+@@ -842,13 +842,15 @@
+         this.movementInput.updatePlayerMoveState();
+         cn.sux1ng.client.events.EventManager.call(new cn.sux1ng.client.events.impl.MovementInputEvent(this, this.movementInput));
+ 
++        boolean allowItemSprint = false;
+         if (this.isUsingItem() && !this.isRiding())
+         {
+             cn.sux1ng.client.events.impl.ItemSlowdownEvent slowdown = new cn.sux1ng.client.events.impl.ItemSlowdownEvent(this);
+             cn.sux1ng.client.events.EventManager.call(slowdown);
+             this.movementInput.moveStrafe *= Float.isFinite(slowdown.strafe) ? net.minecraft.util.MathHelper.clamp_float(slowdown.strafe, 0.0F, 1.0F) : 0.2F;
+             this.movementInput.moveForward *= Float.isFinite(slowdown.forward) ? net.minecraft.util.MathHelper.clamp_float(slowdown.forward, 0.0F, 1.0F) : 0.2F;
+-            this.sprintToggleTimer = 0;
++            allowItemSprint = slowdown.allowSprint;
++            if (!allowItemSprint) this.sprintToggleTimer = 0;
+         }
+ 
+         this.pushOutOfBlocks(this.posX - (double)this.width * 0.35D, this.getEntityBoundingBox().minY + 0.5D, this.posZ + (double)this.width * 0.35D);
+@@ -856,8 +858,9 @@
+         this.pushOutOfBlocks(this.posX + (double)this.width * 0.35D, this.getEntityBoundingBox().minY + 0.5D, this.posZ - (double)this.width * 0.35D);
+         this.pushOutOfBlocks(this.posX + (double)this.width * 0.35D, this.getEntityBoundingBox().minY + 0.5D, this.posZ + (double)this.width * 0.35D);
+         boolean flag3 = (float)this.getFoodStats().getFoodLevel() > 6.0F || this.capabilities.allowFlying;
++        boolean canSprintWithItem = allowItemSprint || !this.isUsingItem();
+ 
+-        if (this.onGround && !flag1 && !flag2 && this.movementInput.moveForward >= f && !this.isSprinting() && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness))
++        if (this.onGround && !flag1 && !flag2 && this.movementInput.moveForward >= f && !this.isSprinting() && flag3 && canSprintWithItem && !this.isPotionActive(Potion.blindness))
+         {
+             if (this.sprintToggleTimer <= 0 && !this.mc.gameSettings.keyBindSprint.isKeyDown())
+             {
+@@ -869,7 +872,7 @@
+             }
+         }
+ 
+-        if (!this.isSprinting() && this.movementInput.moveForward >= f && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness) && this.mc.gameSettings.keyBindSprint.isKeyDown())
++        if (!this.isSprinting() && this.movementInput.moveForward >= f && flag3 && canSprintWithItem && !this.isPotionActive(Potion.blindness) && this.mc.gameSettings.keyBindSprint.isKeyDown())
+         {
+             this.setSprinting(true);
+         }

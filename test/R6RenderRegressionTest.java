@@ -190,8 +190,8 @@ public class R6RenderRegressionTest {
                 require(coloredPixels() > 20, "2D ESP did not draw a visible box");
                 saveFrame("esp");
             });
-            check("damage numbers follow attacks and observed health", () -> {
-                DamageParticlesMod mod = new DamageParticlesMod();
+            check("damage numbers require an observed health decrease", () -> {
+                DamageParticlesMod mod = new DamageParticlesMod(() -> 1000L);
                 EntityLivingBase target = (EntityLivingBase) target(2, 0, 3);
                 FixtureFont font = (FixtureFont) mc.fontRendererObj;
                 font.drawn.clear();
@@ -200,9 +200,10 @@ public class R6RenderRegressionTest {
                 EventManager.register(mod);
                 try {
                     mc.playerController.attackEntity(player, target);
+                    mc.playerController.attackEntity(player, target);
+                    mod.update();
                     mod.render(1);
-                    require(font.drawn.size() == 1 && font.drawn.get(0).startsWith("~"),
-                            "an attack did not display a labelled damage estimate: " + font.drawn);
+                    require(font.drawn.isEmpty(), "an unconfirmed attack spawned a damage number: " + font.drawn);
                     target.getDataWatcher().updateObject(6, 18f);
                     mod.update();
                     font.drawn.clear();

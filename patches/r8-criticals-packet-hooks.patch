@@ -1,0 +1,14 @@
+diff --git a/src/net/minecraft/client/multiplayer/PlayerControllerMP.java b/src/net/minecraft/client/multiplayer/PlayerControllerMP.java
+--- a/src/net/minecraft/client/multiplayer/PlayerControllerMP.java
++++ b/src/net/minecraft/client/multiplayer/PlayerControllerMP.java
+@@ -491,6 +491,10 @@
+     public void attackEntity(EntityPlayer playerIn, Entity targetEntity)
+     {
+         this.syncCurrentPlayItem();
++        if (this.currentGameType != WorldSettings.GameType.SPECTATOR && playerIn == this.mc.thePlayer)
++        {
++            cn.sux1ng.client.mod.mods.combat.CriticalsMod.beforeAttack(this.mc.thePlayer, targetEntity);
++        }
+         this.netClientHandler.addToSendQueue(new C02PacketUseEntity(targetEntity, C02PacketUseEntity.Action.ATTACK));
+ 
+         if (this.currentGameType != WorldSettings.GameType.SPECTATOR)

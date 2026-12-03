@@ -22,7 +22,6 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
@@ -164,15 +163,38 @@ public class KillAuraMod extends Mod {
 
     private void updateTargets() {
         targets.clear();
-        for (Entity entity : world.loadedEntityList) if (entity instanceof EntityLivingBase && isValid((EntityLivingBase)entity)) targets.add((EntityLivingBase)entity);
-        targets.sort(Comparator.comparingDouble((EntityLivingBase entity) -> player.getDistanceSqToEntity(entity)).thenComparingInt(Entity::getEntityId));
+        double maximum = range.getValue() * range.getValue();
+        double yaw = Math.toRadians(player.rotationYaw);
+        double facingX = -Math.sin(yaw), facingZ = Math.cos(yaw);
+        double minimumDot = Math.cos(Math.toRadians(Math.min(180, fov.getValue() * 0.5)));
+        for (Entity entity : world.loadedEntityList) {
+            if (!(entity instanceof EntityLivingBase) || entity == player || entity.isDead || entity.worldObj != world) continue;
+            double dx = entity.posX - player.posX, dz = entity.posZ - player.posZ;
+            double distanceSquared = dx * dx + dz * dz;
+            if (distanceSquared > maximum || distanceSquared > 1.0E-8
+                    && (facingX * dx + facingZ * dz) / Math.sqrt(distanceSquared) < minimumDot) continue;
+            EntityLivingBase living = (EntityLivingBase) entity;
+            if (TargetRules.canAttack(living, players.getValue(), mobs.getValue(), animals.getValue(), invisible.getValue())
+                    && isValid(living)) targets.add(living);
+        }
     }
     private EntityLivingBase selectTarget(long now) {
         if (rotMode.is("None")) {
             Entity entity = rayTarget(player.rotationYaw, player.rotationPitch);
             return entity instanceof EntityLivingBase && targets.contains(entity) ? (EntityLivingBase)entity : null;
         }
-        if (target == null || !targets.contains(target)) return targets.get(0);
+        if (target == null || !targets.contains(target)) {
+            EntityLivingBase closest = null;
+            double distance = Double.POSITIVE_INFINITY;
+            for (EntityLivingBase candidate : targets) {
+                double squared = player.getDistanceSqToEntity(candidate);
+                if (closest == null || squared < distance || squared == distance && candidate.getEntityId() < closest.getEntityId()) {
+                    closest = candidate;
+                    distance = squared;
+                }
+            }
+            return closest;
+        }
         if (!targetMode.is("Switch") || targetHits == 0 || now - selectedAt < switchDelay.getValue().longValue() || targets.size() < 2) return target;
         EntityLivingBase next = null, first = null;
         for (EntityLivingBase candidate : targets) {
@@ -199,9 +221,15 @@ public class KillAuraMod extends Mod {
         if (now >= nextAimChange) chooseAimPoint(now);
         offsetX += (goalX - offsetX) * 0.2; offsetY += (goalY - offsetY) * 0.2; offsetZ += (goalZ - offsetZ) * 0.2;
         AxisAlignedBB box = target.getEntityBoundingBox();
-        double x = (box.minX + box.maxX) * 0.5 + offsetX * (box.maxX - box.minX) - player.posX;
-        double y = box.minY + (0.65 + offsetY) * (box.maxY - box.minY) - player.posY - player.getEyeHeight();
-        double z = (box.minZ + box.maxZ) * 0.5 + offsetZ * (box.maxZ - box.minZ) - player.posZ;
+        double targetX = target.lastTickPosX + (target.posX - target.lastTickPosX) * 0.5;
+        double targetY = target.lastTickPosY + (target.posY - target.lastTickPosY) * 0.5;
+        double targetZ = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * 0.5;
+        double x = targetX + (box.minX + box.maxX - 2 * target.posX) * 0.5
+                + offsetX * (box.maxX - box.minX) - player.posX;
+        double y = targetY + box.minY - target.posY + (0.65 + offsetY) * (box.maxY - box.minY)
+                - player.posY - player.getEyeHeight();
+        double z = targetZ + (box.minZ + box.maxZ - 2 * target.posZ) * 0.5
+                + offsetZ * (box.maxZ - box.minZ) - player.posZ;
         return new float[]{(float)Math.toDegrees(Math.atan2(z, x)) - 90,
                 (float)-Math.toDegrees(Math.atan2(y, Math.hypot(x, z)))};
     }
@@ -235,4 +263,9 @@ public class KillAuraMod extends Mod {
     }
     private void relinquishBlock() { ownsBlock = false; blockedStack = null; blockedPlayer = null; blockedWorld = null; }
     public EntityLivingBase getTarget() { return target; }
+
+    public boolean ownsAutomaticBlock(EntityPlayerSP player) {
+        return ownsBlock && blockedPlayer == player && blockedWorld == player.worldObj
+                && blockedStack != null && player.getItemInUse() == blockedStack;
+    }
 }

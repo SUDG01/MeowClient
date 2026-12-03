@@ -1,0 +1,72 @@
+diff --git a/src/net/minecraft/entity/Entity.java b/src/net/minecraft/entity/Entity.java
+--- a/src/net/minecraft/entity/Entity.java
++++ b/src/net/minecraft/entity/Entity.java
+@@ -591,6 +591,7 @@
+         if (this == net.minecraft.client.Minecraft.getMinecraft().thePlayer) {
+             cn.sux1ng.client.events.impl.MoveEvent moveEvent = new cn.sux1ng.client.events.impl.MoveEvent(x, y, z);
+             cn.sux1ng.client.events.EventManager.call(moveEvent);
++            cn.sux1ng.client.mod.mods.movement.TargetStrafeMod.redirectMovement(this, moveEvent);
+             x = moveEvent.x;
+             y = moveEvent.y;
+             z = moveEvent.z;
+diff --git a/src/net/minecraft/entity/player/EntityPlayer.java b/src/net/minecraft/entity/player/EntityPlayer.java
+--- a/src/net/minecraft/entity/player/EntityPlayer.java
++++ b/src/net/minecraft/entity/player/EntityPlayer.java
+@@ -1357,9 +1357,12 @@
+                         if (i > 0)
+                         {
+                             targetEntity.addVelocity((double)(-MathHelper.sin(this.rotationYaw * (float)Math.PI / 180.0F) * (float)i * 0.5F), 0.1D, (double)(MathHelper.cos(this.rotationYaw * (float)Math.PI / 180.0F) * (float)i * 0.5F));
+-                            this.motionX *= 0.6D;
+-                            this.motionZ *= 0.6D;
+-                            this.setSprinting(false);
++                            if (!cn.sux1ng.client.mod.mods.movement.KeepSprintMod.handleAttackSlowdown(this))
++                            {
++                                this.motionX *= 0.6D;
++                                this.motionZ *= 0.6D;
++                                this.setSprinting(false);
++                            }
+                         }
+ 
+                         if (targetEntity instanceof EntityPlayerMP && targetEntity.velocityChanged)
+@@ -1795,7 +1798,7 @@
+         {
+             double d3 = this.motionY;
+             float f = this.jumpMovementFactor;
+-            this.jumpMovementFactor = this.capabilities.getFlySpeed() * (float)(this.isSprinting() ? 2 : 1);
++            this.jumpMovementFactor = cn.sux1ng.client.mod.mods.movement.FlyMod.movementSpeed(this) * (float)(this.isSprinting() ? 2 : 1);
+             super.moveEntityWithHeading(strafe, forward);
+             this.motionY = d3 * 0.6D;
+             this.jumpMovementFactor = f;
+diff --git a/src/net/minecraft/client/entity/EntityPlayerSP.java b/src/net/minecraft/client/entity/EntityPlayerSP.java
+--- a/src/net/minecraft/client/entity/EntityPlayerSP.java
++++ b/src/net/minecraft/client/entity/EntityPlayerSP.java
+@@ -895,7 +895,11 @@
+             else if (!flag && this.movementInput.jump)
+             {
+-                if (this.flyToggleTimer == 0)
++                if (cn.sux1ng.client.mod.mods.movement.FlyMod.tryStartFlight(this))
++                {
++                    this.flyToggleTimer = 0;
++                }
++                else if (this.flyToggleTimer == 0)
+                 {
+                     this.flyToggleTimer = 7;
+                 }
+                 else
+@@ -910,13 +914,14 @@
+         if (this.capabilities.isFlying && this.isCurrentViewEntity())
+         {
++            float verticalSpeed = cn.sux1ng.client.mod.mods.movement.FlyMod.movementSpeed(this) * 3.0F;
+             if (this.movementInput.sneak)
+             {
+-                this.motionY -= (double)(this.capabilities.getFlySpeed() * 3.0F);
++                this.motionY -= verticalSpeed;
+             }
+ 
+             if (this.movementInput.jump)
+             {
+-                this.motionY += (double)(this.capabilities.getFlySpeed() * 3.0F);
++                this.motionY += verticalSpeed;
+             }
+         }
+ 
