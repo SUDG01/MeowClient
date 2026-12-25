@@ -1,9 +1,11 @@
 package cn.sux1ng.client.mod.mods.player;
 
+import cn.sux1ng.client.MeowClient;
 import cn.sux1ng.client.inventory.EquipmentScoring;
 import cn.sux1ng.client.inventory.InventoryActions;
 import cn.sux1ng.client.mod.Category;
 import cn.sux1ng.client.mod.Mod;
+import cn.sux1ng.client.value.BooleanValue;
 import cn.sux1ng.client.value.ModeValue;
 import cn.sux1ng.client.value.NumberValue;
 import net.minecraft.block.Block;
@@ -29,37 +31,45 @@ import static cn.sux1ng.client.inventory.InventoryActions.HOTBAR_START;
 import static cn.sux1ng.client.inventory.InventoryActions.STORAGE_END;
 import static cn.sux1ng.client.inventory.InventoryActions.STORAGE_START;
 
+/**
+ * Smart inventory cleaner synchronized with AutoArmor scoring, handling enchanted duplicates,
+ * protecting custom plugin items & utility enchants (KB/SilkTouch/Fortune), and dropping PvP junk.
+ */
 public final class InventoryCleanerMod extends Mod {
     private static final int ARMOR_TYPES = 4;
     private static final int EQUIPMENT_TYPES = 11;
 
-    private final ModeValue mode = new ModeValue("Mode", "JunkOnly", new String[]{"JunkOnly", "Duplicates", "Thorough"});
-    private final NumberValue delay = new NumberValue("InventoryDelay", 250, 50, 1000, 25);
+    public final ModeValue mode = new ModeValue("Mode", "Duplicates", new String[]{"JunkOnly", "Duplicates", "Thorough"});
+    public final BooleanValue inventoryOnly = new BooleanValue("InventoryOnly", false);
+    public final NumberValue delay = new NumberValue("InventoryDelay", 100, 0, 1000, 20);
 
     public InventoryCleanerMod() {
         super("InventoryCleaner", Category.PLAYER);
-        addValues(mode, delay);
+        addValues(mode, inventoryOnly, delay);
         tagBy(mode);
     }
 
     @Override
     public void update() {
-        if (!InventoryActions.canManage(mc, true)) return;
+        if (!InventoryActions.canManage(mc, inventoryOnly.getValue())) return;
         EntityPlayerSP player = mc.thePlayer;
         Container inventory = player.inventoryContainer;
         boolean thorough = mode.is("Thorough");
+        boolean projectileArmor = isProjectileArmorPreferred();
         int heldSlot = HOTBAR_START + player.inventory.currentItem;
-        int[] best = mode.is("JunkOnly") ? null : bestSlots(inventory, heldSlot);
+        int[] best = mode.is("JunkOnly") ? null : bestSlots(inventory, heldSlot, projectileArmor);
+
         for (int slot = STORAGE_START; slot < STORAGE_END; slot++) {
             ItemStack stack = inventory.getSlot(slot).getStack();
-            if (stack == null || stack.stackSize <= 0 || slot == heldSlot || stack.hasDisplayName()
-                    || protectedTags(stack, thorough)) continue;
-            boolean discard = EquipmentScoring.isJunk(stack) || thorough && isSkyWarsJunk(stack);
-            if (!discard && best != null) {
+            if (stack == null || stack.stackSize <= 0 || slot == heldSlot
+                    || InventoryActions.hasProtectedPluginData(stack)) continue;
+            boolean discard = EquipmentScoring.isJunk(stack) || (thorough && isSkyWarsJunk(stack));
+            if (!discard && best != null && !EquipmentScoring.hasKeepUtilityEnchant(stack)) {
                 int type = equipmentType(stack);
                 if (type >= 0 && best[type] >= 0 && best[type] != slot) {
                     ItemStack kept = inventory.getSlot(best[type]).getStack();
-                    discard = thorough || score(kept, type) > score(stack, type);
+                    // Drop strictly weaker AND equal-score duplicate pieces (kept already prefers equipped/held/earlier slot).
+                    discard = thorough || score(kept, type, projectileArmor) >= score(stack, type, projectileArmor);
                 }
             }
             if (!discard) continue;
@@ -70,19 +80,26 @@ public final class InventoryCleanerMod extends Mod {
         }
     }
 
-    private static int[] bestSlots(Container inventory, int heldSlot) {
+    private static boolean isProjectileArmorPreferred() {
+        if (MeowClient.modManager == null) return false;
+        AutoArmorMod autoArmor = MeowClient.modManager.getByClass(AutoArmorMod.class);
+        return autoArmor != null && autoArmor.isEnable() && autoArmor.isProjectileMode();
+    }
+
+    private static int[] bestSlots(Container inventory, int heldSlot, boolean projectileArmor) {
         int[] best = new int[EQUIPMENT_TYPES];
         double[] scores = new double[EQUIPMENT_TYPES];
         Arrays.fill(best, -1);
         for (int slot = ARMOR_START; slot < STORAGE_END; slot++) {
             ItemStack stack = inventory.getSlot(slot).getStack();
+            if (stack == null || stack.stackSize <= 0 || InventoryActions.hasProtectedPluginData(stack)) continue;
             int type = equipmentType(stack);
             if (type < 0) continue;
-            double score = score(stack, type);
-            if (!Double.isFinite(score)) continue;
+            double score = score(stack, type, projectileArmor);
+            if (!Double.isFinite(score) || score <= 0) continue;
             // Prefer equipped or held gear on ties, then the earlier slot.
             if (best[type] < 0 || score > scores[type]
-                    || score == scores[type] && slot == heldSlot && best[type] >= STORAGE_START) {
+                    || (score == scores[type] && slot == heldSlot && best[type] >= STORAGE_START)) {
                 best[type] = slot;
                 scores[type] = score;
             }
@@ -104,46 +121,38 @@ public final class InventoryCleanerMod extends Mod {
         return -1;
     }
 
-    private static double score(ItemStack stack, int type) {
+    private static double score(ItemStack stack, int type, boolean projectileArmor) {
         switch (type - ARMOR_TYPES) {
             case 0: return EquipmentScoring.sword(stack);
             case 1: return EquipmentScoring.bow(stack);
-            case 2:
-                double harvestTier = stack.canHarvestBlock(Blocks.obsidian) ? 300 : stack.canHarvestBlock(Blocks.diamond_ore)
-                        ? 200 : stack.canHarvestBlock(Blocks.iron_ore) ? 100 : 0;
-                return harvestTier + EquipmentScoring.pickaxe(stack);
+            case 2: return EquipmentScoring.pickaxe(stack);
             case 3: return EquipmentScoring.axe(stack);
             case 4: return EquipmentScoring.shovel(stack);
             case 5: return EquipmentScoring.fishingRod(stack);
             case 6: return EquipmentScoring.shears(stack);
-            default: return EquipmentScoring.armor(stack, type, false);
+            default: return EquipmentScoring.armor(stack, type, projectileArmor);
         }
-    }
-
-    private static boolean protectedTags(ItemStack stack, boolean thorough) {
-        if (!stack.hasTagCompound()) return false;
-        if (!thorough) return true;
-        // Preserve plugin/custom data and cosmetic metadata, but let ordinary vanilla enchantments
-        // and repair cost participate in equipment ranking and duplicate cleanup.
-        for (String key : stack.getTagCompound().getKeySet()) {
-            if (!"ench".equals(key) && !"RepairCost".equals(key) && !"Unbreakable".equals(key)) return true;
-        }
-        return false;
     }
 
     private static boolean isSkyWarsJunk(ItemStack stack) {
         Item item = stack.getItem();
-        if (stack.hasDisplayName() || stack.isItemEnchanted() || item instanceof ItemArmor || item instanceof ItemSword
-                || item instanceof ItemBow || item instanceof ItemPickaxe || item instanceof ItemAxe || item instanceof ItemSpade) return false;
+        if (InventoryActions.hasProtectedPluginData(stack) || stack.isItemEnchanted()
+                || item instanceof ItemArmor || item instanceof ItemSword
+                || item instanceof ItemBow || item instanceof ItemPickaxe
+                || item instanceof ItemAxe || item instanceof ItemSpade) return false;
         if (item == Items.feather || item == Items.bone || item == Items.rabbit_hide
                 || item == Items.clay_ball || item == Items.bowl || item == Items.glass_bottle
                 || item == Items.pumpkin_seeds || item == Items.melon_seeds || item == Items.painting
                 || item == Items.flower_pot || item instanceof ItemRecord
-                || item == Items.fish && stack.getMetadata() == 3) return true;
+                || item == Items.string || item == Items.leather || item == Items.paper
+                || item == Items.gunpowder || item == Items.stick || item == Items.flint
+                || item == Items.saddle || item == Items.boat || item == Items.sign
+                || (item == Items.fish && stack.getMetadata() == 3)) return true;
         if (!(item instanceof ItemBlock)) return false;
         Block block = ((ItemBlock) item).getBlock();
         return block == Blocks.sapling || block == Blocks.tallgrass || block == Blocks.deadbush
                 || block == Blocks.yellow_flower || block == Blocks.red_flower || block == Blocks.double_plant
-                || block == Blocks.brown_mushroom || block == Blocks.red_mushroom;
+                || block == Blocks.brown_mushroom || block == Blocks.red_mushroom
+                || block == Blocks.torch || block == Blocks.chest || block == Blocks.furnace;
     }
 }

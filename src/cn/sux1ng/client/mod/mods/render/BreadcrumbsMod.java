@@ -2,6 +2,8 @@ package cn.sux1ng.client.mod.mods.render;
 
 import cn.sux1ng.client.mod.Category;
 import cn.sux1ng.client.mod.Mod;
+import cn.sux1ng.client.ui.MeowTheme;
+import cn.sux1ng.client.util.DrawUtil;
 import cn.sux1ng.client.util.RenderState;
 import cn.sux1ng.client.value.BooleanValue;
 import cn.sux1ng.client.value.ColorValue;
@@ -21,9 +23,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
-/** A fading ribbon sampled at game ticks rather than render frames. */
+/** NeoRaven feathered multi-layer plasma ribbon sampled at game ticks rather than render frames. */
 public class BreadcrumbsMod extends Mod {
-    public cn.sux1ng.client.value.BooleanValue themeColor = new cn.sux1ng.client.value.BooleanValue("ThemeColor", true);
+    public BooleanValue themeColor = new BooleanValue("ThemeColor", true);
     public NumberValue maxPoints = new NumberValue("Length", 100, 10, 400, 5);
     public NumberValue fadeTime = new NumberValue("FadeTime", 4000, 1000, 15000, 500);
     public NumberValue width = new NumberValue("Width", 0.3, 0.05, 0.8, 0.05);
@@ -108,41 +110,55 @@ public class BreadcrumbsMod extends Mod {
                 player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks,
                 points.get(points.size() - 1).startTime));
         RenderManager rm = mc.getRenderManager();
+        double w = width.getValue();
         try (RenderState state = RenderState.capture()) {
             RenderState.setupWorldEffect();
-            drawRibbon(points, rm, now, width.getValue() * 0.8, 0.18f);
-            drawRibbon(points, rm, now, width.getValue() * 0.5, 0.85f);
-            GL11.glLineWidth(2.5f);
+            GL11.glEnable(GL11.GL_LINE_SMOOTH);
+            // Layer 1: Wide soft feathered outer bloom (center -> transparent edge)
+            drawFeatheredRibbon(points, rm, now, w * 1.15, 0.28f, 0.0f);
+            // Layer 2: Luminous inner plasma core ribbon
+            drawFeatheredRibbon(points, rm, now, w * 0.44, 0.78f, 0.16f);
+            // Layer 3: Crisp luminous pastel center filament
+            GL11.glLineWidth(2.0f);
             WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
             wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
-            for (int i = 0; i < points.size(); i++) vertex(wr, points.get(i), rm, now, i, 0, 0, 1f);
+            for (int i = 0; i < points.size(); i++) {
+                vertex(wr, points.get(i), rm, now, i, 0, 0, 0.94f, true);
+            }
             Tessellator.getInstance().draw();
         }
     }
 
-    private void drawRibbon(List<TrailPoint> points, RenderManager rm, long now, double halfWidth, float opacity) {
+    private void drawFeatheredRibbon(List<TrailPoint> points, RenderManager rm, long now,
+                                     double halfWidth, float centerOpacity, float edgeOpacity) {
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
-        wr.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION_COLOR);
-        for (int i = 0; i < points.size(); i++) {
-            TrailPoint before = points.get(Math.max(0, i - 1));
-            TrailPoint after = points.get(Math.min(points.size() - 1, i + 1));
-            double dx = after.x - before.x, dz = after.z - before.z;
-            double length = Math.sqrt(dx * dx + dz * dz);
-            double taper = Math.min(1, (i + 1) / 5.0);
-            double ox = length < 0.001 ? halfWidth : -dz / length * halfWidth;
-            double oz = length < 0.001 ? 0 : dx / length * halfWidth;
-            vertex(wr, points.get(i), rm, now, i, ox * taper, oz * taper, opacity);
-            vertex(wr, points.get(i), rm, now, i, -ox * taper, -oz * taper, opacity);
+        for (int side = -1; side <= 1; side += 2) {
+            wr.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+            for (int i = 0; i < points.size(); i++) {
+                TrailPoint before = points.get(Math.max(0, i - 1));
+                TrailPoint after = points.get(Math.min(points.size() - 1, i + 1));
+                double dx = after.x - before.x, dz = after.z - before.z;
+                double length = Math.sqrt(dx * dx + dz * dz);
+                double taper = Math.min(1.0, (i + 1) / 5.0);
+                double ox = (length < 0.001 ? halfWidth : -dz / length * halfWidth) * taper * side;
+                double oz = (length < 0.001 ? 0 : dx / length * halfWidth) * taper * side;
+                vertex(wr, points.get(i), rm, now, i, 0, 0, centerOpacity, false);
+                vertex(wr, points.get(i), rm, now, i, ox, oz, edgeOpacity, false);
+            }
+            Tessellator.getInstance().draw();
         }
-        Tessellator.getInstance().draw();
     }
 
     private void vertex(WorldRenderer wr, TrailPoint point, RenderManager rm, long now,
-                        int index, double ox, double oz, float opacity) {
+                        int index, double ox, double oz, float opacity, boolean brightCore) {
         Color base = trailColor.getColor();
         Color color = !themeColor.getValue() && rainbow.getValue()
-                ? Color.getHSBColor(((now % 6000) / 6000f + index * 0.015f) % 1, 0.55f, 1f) : cn.sux1ng.client.ui.MeowTheme.effect(base, themeColor.getValue(), index * .07);
-        float fade = Math.max(0, 1f - (now - point.startTime) / fadeTime.getValue().floatValue());
+                ? Color.getHSBColor(((now % 6000) / 6000f + index * 0.015f) % 1, 0.55f, 1f)
+                : MeowTheme.effect(base, themeColor.getValue(), index * 0.09);
+        if (brightCore) {
+            color = new Color(DrawUtil.blend(color.getRGB(), 0xFFFFFFFF, 0.45f), true);
+        }
+        float fade = Math.max(0f, 1f - (now - point.startTime) / fadeTime.getValue().floatValue());
         wr.pos(point.x + ox - rm.renderPosX, point.y + 0.06 - rm.renderPosY, point.z + oz - rm.renderPosZ)
                 .color(color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f,
                         fade * fade * opacity * base.getAlpha() / 255f).endVertex();

@@ -21,6 +21,7 @@ public class Mod {
     private boolean enable;
     private int key;
     private BindMode bindMode = BindMode.TOGGLE;
+    private boolean shownInArrayList = true;
 
     public Mod(String name, Category category) {
         this.name = name;
@@ -56,6 +57,9 @@ public class Mod {
 
     public BindMode getBindMode() { return bindMode; }
     public void setBindMode(BindMode mode) { this.bindMode = mode; }
+
+    public boolean isShownInArrayList() { return shownInArrayList; }
+    public void setShownInArrayList(boolean shown) { this.shownInArrayList = shown; }
 
     public List<Value> values = new ArrayList<>();
 
@@ -94,16 +98,22 @@ public class Mod {
             }
 
             if (this.enable && mc != null && mc.thePlayer != null){
-                cn.sux1ng.client.ui.notification.NotificationManager.show(
-                        ClientLanguage.module(this), ClientLanguage.ui("Enabled"), NotificationType.SUCCESS);
+                if (cn.sux1ng.client.mod.mods.draw.NotificationsMod.shouldNotifyModuleToggle()) {
+                    cn.sux1ng.client.ui.notification.NotificationManager.show(
+                            ClientLanguage.module(this), ClientLanguage.ui("Enabled"), NotificationType.SUCCESS);
+                }
+                cn.sux1ng.client.mod.mods.draw.NotificationsMod.playToggleSound(true);
             }
         } else {
             EventManager.unregister(this);
             disable();
 
             if (mc != null && mc.thePlayer != null) {
-                cn.sux1ng.client.ui.notification.NotificationManager.show(
-                        ClientLanguage.module(this), ClientLanguage.ui("Disabled"), NotificationType.ERROR);
+                if (cn.sux1ng.client.mod.mods.draw.NotificationsMod.shouldNotifyModuleToggle()) {
+                    cn.sux1ng.client.ui.notification.NotificationManager.show(
+                            ClientLanguage.module(this), ClientLanguage.ui("Disabled"), NotificationType.INFO);
+                }
+                cn.sux1ng.client.mod.mods.draw.NotificationsMod.playToggleSound(false);
             }
         }
     }

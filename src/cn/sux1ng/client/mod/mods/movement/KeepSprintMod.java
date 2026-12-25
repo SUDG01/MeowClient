@@ -5,16 +5,20 @@ import cn.sux1ng.client.mod.Category;
 import cn.sux1ng.client.mod.Mod;
 import cn.sux1ng.client.mod.ModManager;
 import cn.sux1ng.client.value.BooleanValue;
+import cn.sux1ng.client.value.NumberValue;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.player.EntityPlayer;
 
-/** Preserves an existing sprint through the local knockback-hit slowdown. */
+/** Preserves sprint through melee attack slowdown with configurable momentum retention. */
 public final class KeepSprintMod extends Mod {
-    private final BooleanValue keepMomentum = new BooleanValue("KeepMomentum", true);
+    public final BooleanValue keepMomentum = new BooleanValue("KeepMomentum", true);
+    public final NumberValue motionFactor = new NumberValue("MotionFactor", 1.0, 0.6, 1.0, 0.05)
+            .setVisibility(() -> keepMomentum.getValue());
+    public final BooleanValue airOnly = new BooleanValue("AirOnly", false);
 
     public KeepSprintMod() {
         super("KeepSprint", Category.MOVEMENT);
-        addValues(keepMomentum);
+        addValues(keepMomentum, motionFactor, airOnly);
     }
 
     static KeepSprintMod activeFor(EntityPlayer player) {
@@ -28,9 +32,11 @@ public final class KeepSprintMod extends Mod {
     public static boolean handleAttackSlowdown(EntityPlayer player) {
         KeepSprintMod mod = activeFor(player);
         if (mod == null || !player.isSprinting()) return false;
-        if (!mod.keepMomentum.getValue()) {
-            player.motionX *= 0.6D;
-            player.motionZ *= 0.6D;
+        if (mod.airOnly.getValue() && player.onGround) return false;
+        double factor = mod.keepMomentum.getValue() ? mod.motionFactor.getValue() : 0.6D;
+        if (factor < 0.999D) {
+            player.motionX *= factor;
+            player.motionZ *= factor;
         }
         return true;
     }

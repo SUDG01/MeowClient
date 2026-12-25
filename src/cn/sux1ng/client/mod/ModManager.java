@@ -7,7 +7,10 @@ import cn.sux1ng.client.mod.mods.combat.CriticalsMod;
 import cn.sux1ng.client.mod.mods.combat.HitSoundMod;
 import cn.sux1ng.client.mod.mods.combat.KillAuraMod;
 import cn.sux1ng.client.mod.mods.combat.NoClickDelayMod;
+import cn.sux1ng.client.mod.mods.combat.HitBoxMod;
+import cn.sux1ng.client.mod.mods.combat.ReachMod;
 import cn.sux1ng.client.mod.mods.combat.VelocityMod;
+import cn.sux1ng.client.mod.mods.combat.WTapMod;
 import cn.sux1ng.client.mod.mods.draw.*;
 import cn.sux1ng.client.mod.mods.movement.FlyMod;
 import cn.sux1ng.client.mod.mods.movement.KeepSprintMod;
@@ -22,6 +25,11 @@ import cn.sux1ng.client.mod.mods.misc.AntiBotMod;
 import cn.sux1ng.client.mod.mods.misc.DisablerMod;
 import cn.sux1ng.client.mod.mods.player.AntiVoidMod;
 import cn.sux1ng.client.mod.mods.player.AutoArmorMod;
+import cn.sux1ng.client.mod.mods.player.AutoClutchMod;
+import cn.sux1ng.client.mod.mods.player.AutoGappleMod;
+import cn.sux1ng.client.mod.mods.player.AutoPotMod;
+import cn.sux1ng.client.mod.mods.player.BlinkMod;
+import cn.sux1ng.client.mod.mods.player.FastUseMod;
 import cn.sux1ng.client.mod.mods.player.InventoryMoveMod;
 import cn.sux1ng.client.mod.mods.player.NoFallMod;
 import cn.sux1ng.client.mod.mods.player.ChestStealerMod;
@@ -35,7 +43,9 @@ import cn.sux1ng.client.mod.mods.world.TimeChangerMod;
 import cn.sux1ng.client.mod.mods.world.AutoGGMod;
 import cn.sux1ng.client.mod.mods.world.AutoToolMod;
 import cn.sux1ng.client.mod.mods.world.EagleMod;
+import cn.sux1ng.client.mod.mods.world.FastBreakMod;
 import cn.sux1ng.client.mod.mods.world.FastPlaceMod;
+import cn.sux1ng.client.mod.mods.world.BedNukerMod;
 import cn.sux1ng.client.mod.mods.world.ScaffoldMod;
 import cn.sux1ng.client.ui.ClientLanguage;
 
@@ -74,6 +84,7 @@ public class ModManager {
      */
     public void onKey(int key){
         if (key == 0) return;
+        if (YsmMod.handleHotkey(key)) return;
         long now = clock.getAsLong();
         for (Mod mod : mods) {
             if (mod.getKey() != key) continue;
@@ -145,6 +156,7 @@ public class ModManager {
         mods.add(new ESPMod());
         mods.add(new TabMod());
         mods.add(new FastPlaceMod());
+        mods.add(new FastBreakMod());
         mods.add(new NoClickDelayMod());
         mods.add(new AnimationsMod());
         mods.add(new FullBrightMod());
@@ -159,6 +171,12 @@ public class ModManager {
         mods.add(new AutoGGMod());
         mods.add(new InfoHUDMod());
         mods.add(new ArmorHUDMod());
+        mods.add(new KeystrokesMod());
+        mods.add(new PotionHUDMod());
+        mods.add(new LyricCardMod());
+        mods.add(new HotbarMod());
+        mods.add(new ScoreboardHUDMod());
+        mods.add(new BetterChatMod());
         mods.add(new SpeedMod());
         mods.add(new TargetStrafeMod());
         mods.add(new FlyMod());
@@ -167,6 +185,9 @@ public class ModManager {
         mods.add(new AimbotMod());
         mods.add(new VelocityMod());
         mods.add(new CriticalsMod());
+        mods.add(new ReachMod());
+        mods.add(new HitBoxMod());
+        mods.add(new WTapMod());
         mods.add(new TargetHUDMod());
         mods.add(new ZoomMod());
         mods.add(new ClickSoundMod());
@@ -176,6 +197,12 @@ public class ModManager {
         // 趣味/视觉模块
         mods.add(new BreadcrumbsMod());
         mods.add(new JumpEffectMod());
+        mods.add(new KillEffectMod());
+        mods.add(new FloatingChestMod());
+        mods.add(new IndicatorsMod());
+        mods.add(new WhiteDrizzleMod());
+        mods.add(new WarpTransitionMod());
+        mods.add(new ModelModifierMod());
         mods.add(new HitParticlesMod());
         mods.add(new DamageParticlesMod());
         mods.add(new TracersMod());
@@ -183,6 +210,25 @@ public class ModManager {
         mods.add(new TNTTimerMod());
         mods.add(new DamageIndicatorMod());
         mods.add(new SelfTagMod());
+        mods.add(new BlockOverlayMod());
+        mods.add(new HandOutlineMod());
+        mods.add(new TargetESPMod());
+        mods.add(new ChunkAnimationMod());
+        mods.add(new MeteorsMod());
+        mods.add(new ShadersMod());
+        mods.add(new MotionBlurMod());
+        mods.add(new CustomSkyMod());
+        mods.add(new CrosshairMod());
+        mods.add(new YsmMod());
+        mods.add(new NotificationsMod());
+        mods.add(new StorageESPMod());
+        mods.add(new ItemESPMod());
+        mods.add(new FreeLookMod());
+        mods.add(new ViewClipMod());
+        mods.add(new PostProcessMod());
+        mods.add(new SlashEffectMod());
+        mods.add(new Cs2KnifeMod());
+        mods.add(new ValorantKnifeMod());
         mods.add(new DerpMod());
         mods.add(new SkinDerpMod());
         mods.add(new TwerkMod());
@@ -193,6 +239,12 @@ public class ModManager {
         mods.add(new InventoryManagerMod());
         mods.add(new InventoryCleanerMod());
         mods.add(new ChestStealerMod());
+        mods.add(new AutoPotMod());
+        mods.add(new AutoGappleMod());
+        mods.add(new FastUseMod());
+        mods.add(new AutoClutchMod());
+        mods.add(new BlinkMod());
+        mods.add(new BedNukerMod());
         mods.add(new ScaffoldMod());
 
         // 预设绑定模式
@@ -215,10 +267,20 @@ public class ModManager {
     }
 
     public Mod getByName(String name){
+        if (name == null) return null;
         for (Mod mod : mods) {
             if (name.equalsIgnoreCase(mod.getName()) || name.equals(ClientLanguage.module(mod))) {
                 return mod;
             }
+        }
+        if ("VarlorantKnife".equalsIgnoreCase(name) || "Kogitsune".equalsIgnoreCase(name)) {
+            return getByClass(ValorantKnifeMod.class);
+        }
+        if ("BedAura2".equalsIgnoreCase(name) || "BedAura".equalsIgnoreCase(name)) {
+            return getByClass(BedNukerMod.class);
+        }
+        if ("VictoryEffect".equalsIgnoreCase(name) || "冠军胜利特效".equals(name)) {
+            return getByClass(KillEffectMod.class);
         }
         return null;
     }

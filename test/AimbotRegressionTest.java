@@ -186,15 +186,11 @@ public class AimbotRegressionTest {
         EntityRenderer renderer = allocate(EntityRenderer.class); set(EntityRenderer.class, renderer, "mc", mc);
         ReplayMouse mouse = new ReplayMouse(); mc.mouseHelper = mouse;
         CameraRecorder recorder = new CameraRecorder(); EventManager.register(recorder);
-        Field implementation = Display.class.getDeclaredField("display_impl"); implementation.setAccessible(true);
-        Field created = Display.class.getDeclaredField("window_created"); created.setAccessible(true);
-        Object previousImplementation = implementation.get(null); boolean previousCreated = created.getBoolean(null);
-        Object focus = Proxy.newProxyInstance(Display.class.getClassLoader(), new Class[]{implementation.getType()}, (proxy, method, args) -> {
-            if (method.getName().equals("isActive")) return mc.inGameHasFocus;
-            throw new UnsupportedOperationException(method.getName());
-        });
+        Field activeField = Display.class.getDeclaredField("active"); activeField.setAccessible(true);
+        Field created = Display.class.getDeclaredField("created"); created.setAccessible(true);
+        boolean previousActive = activeField.getBoolean(null); boolean previousCreated = created.getBoolean(null);
         try {
-            UNSAFE.putObject(UNSAFE.staticFieldBase(implementation), UNSAFE.staticFieldOffset(implementation), focus); created.setBoolean(null, true);
+            created.setBoolean(null, true); activeField.setBoolean(null, true);
             mouse.x = 4; mouse.y = -3; renderFrame(renderer);
             require(recorder.calls == 1 && Math.abs(recorder.event.mouseYaw - 0.6f) < 0.0001 && Math.abs(recorder.event.mousePitch - 0.45f) < 0.0001,
                     "hook did not preserve sensitivity-scaled mouse angles");
@@ -208,13 +204,13 @@ public class AimbotRegressionTest {
             require(player.rotationYaw < -2 && packets == 0, "render hook did not drive bounded camera assistance");
             float beforeMouse = player.rotationYaw; mouse.x = 4; renderFrame(renderer);
             require(Math.abs(player.rotationYaw - beforeMouse - 0.6f) < 0.0001, "real mouse input did not take precedence");
-            mc.inGameHasFocus = false; renderFrame(renderer);
+            mc.inGameHasFocus = false; activeField.setBoolean(null, false); renderFrame(renderer);
             require(!recorder.event.focused && recorder.event.mouseYaw == 0 && recorder.event.mousePitch == 0 && aim.getTarget() == null,
                     "unfocused render retained camera correction");
             require(recorder.calls == 64, "camera hook emitted more than one event per frame");
         } finally {
             created.setBoolean(null, previousCreated);
-            UNSAFE.putObject(UNSAFE.staticFieldBase(implementation), UNSAFE.staticFieldOffset(implementation), previousImplementation);
+            activeField.setBoolean(null, previousActive);
             EventManager.unregister(recorder);
         }
     }

@@ -1,7 +1,7 @@
 package cn.sux1ng.client.value;
 
 public class ModeValue extends Value<String> {
-    private final String[] modes; // 所有的可用模式
+    private String[] modes; // 所有的可用模式
 
     public ModeValue(String name, String current, String[] modes) {
         super(name, current);
@@ -10,6 +10,16 @@ public class ModeValue extends Value<String> {
 
     public String[] getModes() {
         return modes;
+    }
+
+    public void setModes(String[] nextModes) {
+        if (nextModes == null || nextModes.length == 0) return;
+        this.modes = nextModes.clone();
+        String cur = getValue();
+        for (String mode : this.modes) {
+            if (mode.equals(cur)) return;
+        }
+        super.setValue(this.modes[0]);
     }
 
     @Override
@@ -27,13 +37,11 @@ public class ModeValue extends Value<String> {
         String current = getValue();
         for (int i = 0; i < modes.length; i++) {
             if (modes[i].equals(current)) {
-                // 如果是最后一个，就回到第一个；否则取下一个
                 String nextMode = (i == modes.length - 1) ? modes[0] : modes[i + 1];
                 setValue(nextMode);
                 return;
             }
         }
-        // 防崩：如果没找到当前值，重置为第一个
         if (modes.length > 0) setValue(modes[0]);
     }
 

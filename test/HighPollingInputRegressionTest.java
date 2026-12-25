@@ -9,7 +9,7 @@ import cn.sux1ng.client.input.MouseEventBuffers;
 import cn.sux1ng.client.input.HighPollingInput;
 import cn.sux1ng.client.config.configs.ClientConfig;
 
-/** Replays relative reports against the real LWJGL Windows queue and Minecraft MouseHelper. */
+/** Verifies high-polling raw input, GLFW 8192-event mouse queue, and Minecraft MouseHelper. */
 public class HighPollingInputRegressionTest {
     private static final Unsafe UNSAFE = unsafe();
     private static int failures;
@@ -19,16 +19,6 @@ public class HighPollingInputRegressionTest {
         set(Mouse.class, null, "isGrabbed", true);
         for (int hz : new int[]{1000, 2000, 4000, 8000, 16000, 32000}) {
             check(hz + " Hz preserves hardware motion when window coordinates clip", () -> {
-                Object windows = windowsMouse();
-                Method moved = method(windows.getClass(), "handleMouseMoved", int.class, int.class, long.class);
-                int reports = hz / 10;
-                for (int i = 1; i <= reports; i++) {
-                    // Same physical path, split into different numbers of HID reports.
-                    int rawX = 1024 * i / reports, rawY = 512 * i / reports;
-                    moved.invoke(windows, Math.min(50, rawX), -Math.min(50, rawY), (long) i);
-                }
-                set(Mouse.class, null, "dx", field(windows, "accum_dx"));
-                set(Mouse.class, null, "dy", field(windows, "accum_dy"));
                 int[] hardware = {1024, 512};
                 Supplier<int[]> source = () -> {
                     int[] result = hardware.clone(); hardware[0] = hardware[1] = 0; return result;
@@ -40,21 +30,18 @@ public class HighPollingInputRegressionTest {
                 helper.mouseXYChange();
                 require(helper.deltaX == 0 && helper.deltaY == 0, "motion was applied twice");
             });
-            check(hz + " Hz movement does not discard mouse buttons", () -> {
-                Object windows = windowsMouse();
-                growIfAvailable(windows);
-                Method moved = method(windows.getClass(), "handleMouseMoved", int.class, int.class, long.class);
-                for (int i = 0; i < hz / 20; i++) moved.invoke(windows, i + 1, 0, (long) i);
-                method(windows.getClass(), "handleMouseButton", byte.class, byte.class, long.class).invoke(windows, (byte) 0, (byte) 1, 100L);
-                method(windows.getClass(), "handleMouseButton", byte.class, byte.class, long.class).invoke(windows, (byte) 0, (byte) 0, 101L);
-                ByteBuffer data = ByteBuffer.allocate(8192 * Mouse.EVENT_SIZE);
-                method(windows.getClass(), "read", ByteBuffer.class).invoke(windows, data);
-                data.flip();
+            check(hz + " Hz movement does not discard mouse buttons in GLFW queue", () -> {
+                set(Mouse.class, null, "qHead", 0);
+                set(Mouse.class, null, "qTail", 0);
+                Method push = method(Mouse.class, "pushEvent", int.class, boolean.class, int.class, int.class, int.class, int.class, int.class);
+                for (int i = 0; i < hz / 20; i++) push.invoke(null, -1, false, i, 0, 1, 0, 0);
+                push.invoke(null, 0, true, 0, 0, 0, 0, 0);
+                push.invoke(null, 0, false, 0, 0, 0, 0, 0);
                 int presses = 0, releases = 0;
-                while (data.remaining() >= Mouse.EVENT_SIZE) {
-                    int button = data.get(); boolean down = data.get() != 0;
-                    data.position(data.position() + Mouse.EVENT_SIZE - 2);
-                    if (button == 0) { if (down) presses++; else releases++; }
+                while (Mouse.next()) {
+                    if (Mouse.getEventButton() == 0) {
+                        if (Mouse.getEventButtonState()) presses++; else releases++;
+                    }
                 }
                 require(presses == 1 && releases == 1,
                         "press/release events after movement: " + presses + "/" + releases);
@@ -74,16 +61,23 @@ public class HighPollingInputRegressionTest {
             require(result[0] == 7 && result[1] == -3, "unfocused/late motion leaked into the new capture");
         });
         check("grabbed event filtering preserves button and wheel order", () -> {
-            Object windows = windowsMouse(); growIfAvailable(windows);
-            Method moved = method(windows.getClass(), "handleMouseMoved", int.class, int.class, long.class);
-            for (int i = 0; i < 1600; i++) moved.invoke(windows, i + 1, 0, (long)i);
-            method(windows.getClass(), "handleMouseButton", byte.class, byte.class, long.class).invoke(windows, (byte)0, (byte)1, 2000L);
-            method(windows.getClass(), "handleMouseScrolled", int.class, long.class).invoke(windows, 120, 2001L);
-            method(windows.getClass(), "handleMouseButton", byte.class, byte.class, long.class).invoke(windows, (byte)0, (byte)0, 2002L);
+            ByteBuffer src = ByteBuffer.allocate(1603 * Mouse.EVENT_SIZE);
+            for (int i = 0; i < 1600; i++) {
+                src.put((byte) -1).put((byte) 0).putInt(1).putInt(0).putInt(0).putLong(i);
+            }
+            src.put((byte) 0).put((byte) 1).putInt(0).putInt(0).putInt(0).putLong(2000L);
+            src.put((byte) -1).put((byte) 0).putInt(0).putInt(0).putInt(120).putLong(2001L);
+            src.put((byte) 0).put((byte) 0).putInt(0).putInt(0).putInt(0).putLong(2002L);
+            src.flip();
             ByteBuffer filtered = ByteBuffer.allocate(3 * Mouse.EVENT_SIZE);
             MouseEventBuffers.filterRead(filtered, ByteBuffer.allocate(64 * Mouse.EVENT_SIZE), buffer -> {
-                try { method(windows.getClass(), "read", ByteBuffer.class).invoke(windows, buffer); }
-                catch (Exception failure) { throw new RuntimeException(failure); }
+                int n = Math.min(buffer.remaining(), src.remaining());
+                if (n > 0) {
+                    int lim = src.limit();
+                    src.limit(src.position() + n);
+                    buffer.put(src);
+                    src.limit(lim);
+                }
             });
             require(filtered.position() == 3 * Mouse.EVENT_SIZE, "controls were blocked by motion events");
             require(filtered.get(0) == 0 && filtered.get(1) == 1 && filtered.getInt(Mouse.EVENT_SIZE + 10) == 120
@@ -105,25 +99,6 @@ public class HighPollingInputRegressionTest {
                 HighPollingInput.setEnabled(true); new ClientConfig().loadFrom(file);
                 require(!HighPollingInput.isEnabled(), "raw input setting was lost");
             } finally { java.nio.file.Files.deleteIfExists(file); java.nio.file.Files.deleteIfExists(directory); HighPollingInput.setEnabled(true); }
-        });
-        if (Boolean.getBoolean("meow.test.nativeInput")) check("LWJGL installation forwards controls through the real Windows display interface", () -> {
-            org.lwjgl.Sys.initialize();
-            Object windows = windowsMouse();
-            Class<?> displayType = Class.forName("org.lwjgl.opengl.WindowsDisplay");
-            Object display = UNSAFE.allocateInstance(displayType);
-            set(displayType, display, "mouse", windows);
-            ByteBuffer empty = ByteBuffer.allocate(Mouse.EVENT_SIZE * 50); empty.limit(0);
-            set(Mouse.class, null, "readBuffer", empty); set(Mouse.class, null, "implementation", display);
-            MouseEventBuffers.install();
-            Object wrapper = fieldStatic(Mouse.class, "implementation");
-            require(wrapper != display, "Windows display input wrapper was not installed");
-            method(windows.getClass(), "handleMouseMoved", int.class, int.class, long.class).invoke(windows, 20, 10, 0L);
-            method(windows.getClass(), "handleMouseButton", byte.class, byte.class, long.class).invoke(windows, (byte)0, (byte)1, 1L);
-            ByteBuffer output = ByteBuffer.allocate(100);
-            ((org.lwjgl.opengl.InputImplementation)wrapper).readMouse(output);
-            require(output.position() == Mouse.EVENT_SIZE && output.get(0) == 0 && output.get(1) == 1, "installed wrapper discarded the button");
-            MouseEventBuffers.close();
-            require(fieldStatic(Mouse.class, "implementation") == display, "original implementation was not restored");
         });
         check("native raw packet decoding preserves signed hardware axes", () -> {
             Class<?> type = cn.sux1ng.client.input.WindowsRawMouseInput.class;
@@ -147,29 +122,8 @@ public class HighPollingInputRegressionTest {
                     .getConstructor(MouseHelper.class, Supplier.class).newInstance(new MouseHelper(), source);
         } catch (ClassNotFoundException originalVersion) { return new MouseHelper(); }
     }
-    private static void growIfAvailable(Object windows) throws Exception {
-        try { method(Class.forName("cn.sux1ng.client.input.MouseEventBuffers"), "growNativeQueue", Object.class).invoke(null, windows); }
-        catch (ClassNotFoundException originalVersion) {}
-    }
-    private static Object windowsMouse() throws Exception {
-        Class<?> type = Class.forName("org.lwjgl.opengl.WindowsMouse");
-        Object mouse = UNSAFE.allocateInstance(type);
-        Class<?> queueType = Class.forName("org.lwjgl.opengl.EventQueue");
-        Constructor<?> ctor = queueType.getDeclaredConstructor(int.class); ctor.setAccessible(true);
-        set(type, mouse, "event_queue", ctor.newInstance(Mouse.EVENT_SIZE));
-        set(type, mouse, "mouse_event", ByteBuffer.allocate(Mouse.EVENT_SIZE));
-        set(type, mouse, "button_states", new byte[5]);
-        set(type, mouse, "mouse_grabbed", true);
-        return mouse;
-    }
     private static Method method(Class<?> type, String name, Class<?>... parameters) throws Exception {
         Method method = type.getDeclaredMethod(name, parameters); method.setAccessible(true); return method;
-    }
-    private static Object field(Object instance, String name) throws Exception {
-        Field field = instance.getClass().getDeclaredField(name); field.setAccessible(true); return field.get(instance);
-    }
-    private static Object fieldStatic(Class<?> type, String name) throws Exception {
-        Field field = type.getDeclaredField(name); field.setAccessible(true); return field.get(null);
     }
     private static void set(Class<?> type, Object instance, String name, Object value) throws Exception {
         Field field = type.getDeclaredField(name); field.setAccessible(true); field.set(instance, value);

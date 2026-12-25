@@ -31,7 +31,13 @@ public final class MouseEventBuffers {
     public static void install() {
         if (!Mouse.isCreated() || installed != null) return;
         try {
-            Field implementation = field(Mouse.class, "implementation");
+            Field implementation;
+            try {
+                implementation = field(Mouse.class, "implementation");
+            } catch (NoSuchFieldException ignored) {
+                // Pure GLFW Mouse already maintains an 8192-event queue natively; no LWJGL 2 proxy needed.
+                return;
+            }
             Object delegate = implementation.get(null);
             if (!delegate.getClass().getName().equals("org.lwjgl.opengl.WindowsDisplay")) return;
             Object windowsMouse = field(delegate.getClass(), "mouse").get(delegate);

@@ -1,122 +1,217 @@
 package cn.sux1ng.client.gui;
 
-import cn.sux1ng.client.ui.UiFont;
-
 import cn.sux1ng.client.MeowClient;
+import cn.sux1ng.client.gui.component.UiControls;
+import cn.sux1ng.client.gui.component.UiScrollController;
+import cn.sux1ng.client.gui.component.UiTextField;
 import cn.sux1ng.client.mod.Mod;
+import cn.sux1ng.client.render.vulkan.VkUiRenderer;
+import cn.sux1ng.client.render.ui.FontAtlas;
+import cn.sux1ng.client.render.ui.TonalScheme;
+import cn.sux1ng.client.render.ui.UiAnim;
+import cn.sux1ng.client.render.ui.UiContext;
 import cn.sux1ng.client.ui.ClientLanguage;
 import cn.sux1ng.client.ui.KeyBindings;
 import cn.sux1ng.client.ui.MeowTheme;
+import cn.sux1ng.client.ui.UiClip;
+import cn.sux1ng.client.ui.UiFont;
 import cn.sux1ng.client.util.DrawUtil;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.GuiTextField;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Searchable binding list. A conflicting binding is highlighted before it is changed. */
+/** Searchable Material 3 keybind manager with unified UiTextField, damped scrolling, and conflict highlights. */
 public class KeyBindingsScreen extends GuiScreen {
+    private static final int ROW_STRIDE = 28;
+
     private final GuiScreen parent;
-    private GuiTextField search;
+    private final UiTextField searchField = new UiTextField("", true);
+    private final UiScrollController scroller = new UiScrollController();
     private Mod capturing;
-    private int scroll;
-    public KeyBindingsScreen(GuiScreen parent) { this.parent = parent; }
-    private int panelWidth() { return Math.min(520, width - 24); }
+    private long lastFrameNanos;
+
+    public KeyBindingsScreen(GuiScreen parent) {
+        this.parent = parent;
+        searchField.setMaxLength(80);
+    }
+
+    private int panelWidth() { return Math.min(540, width - 24); }
     private int left() { return (width - panelWidth()) / 2; }
     private int top() { return 16; }
-    private int bottom() { return height - 44; }
-    @Override public void initGui() {
-        search = new GuiTextField(0, mc.fontRendererObj, left() + 14, top() + 29, panelWidth() - 28, 18);
-        search.setMaxStringLength(80);
-        search.setEnableBackgroundDrawing(false);
-        search.setTextColor(MeowTheme.current().text);
-    }
+    private int bottom() { return height - 46; }
+
     private List<Mod> modules() {
         List<Mod> result = new ArrayList<>();
-        String query = search == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
+        String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
         for (Mod mod : MeowClient.modManager.getMods()) {
             if (query.isEmpty() || mod.getName().toLowerCase(Locale.ROOT).contains(query)
-                    || ClientLanguage.module(mod).toLowerCase(Locale.ROOT).contains(query)) result.add(mod);
+                    || ClientLanguage.module(mod).toLowerCase(Locale.ROOT).contains(query)) {
+                result.add(mod);
+            }
         }
         return result;
     }
-    private int rows() { return Math.max(1, (bottom() - top() - 58) / 25); }
-    private void clamp() { scroll = Math.max(0, Math.min(scroll, Math.max(0, modules().size() - rows()))); }
-    @Override public void drawScreen(int mx, int my, float partialTicks) {
-        MeowTheme.Palette theme = MeowTheme.current();
-        MeowTheme.backdrop(width, height);
-        MeowTheme.panel(left(), top(), panelWidth(), height - 32, 12);
-        UiFont.get().drawStringWithShadow(ClientLanguage.ui("Key bindings"), left() + 14, top() + 12, theme.text);
-        DrawUtil.drawRoundedRect(left() + 9, top() + 25, panelWidth() - 18, 23, 7, theme.card);
-        search.drawTextBox();
-        if (search.getText().isEmpty() && !search.isFocused()) UiFont.get().drawString(ClientLanguage.ui("Search"), left() + 14, top() + 34, theme.muted);
-        List<Mod> mods = modules();
-        clamp();
-        for (int row = 0; row < rows() && row + scroll < mods.size(); row++) {
-            Mod mod = mods.get(row + scroll);
-            int y = top() + 56 + row * 25;
-            boolean hovered = mx >= left() + 9 && mx <= left() + panelWidth() - 9 && my >= y && my < y + 22;
-            List<Mod> conflicts = KeyBindings.conflicts(mod, MeowClient.modManager.getMods());
-            DrawUtil.drawRoundedRect(left() + 9, y, panelWidth() - 18, 22, 6, hovered ? theme.hover : theme.card);
-            UiFont.get().drawStringWithShadow(UiFont.get().trimStringToWidth(ClientLanguage.module(mod), panelWidth() - 190), left() + 16, y + 7, theme.text);
-            String key = capturing == mod ? ClientLanguage.ui("Press key...") : mod.getKey() == 0 ? ClientLanguage.ui("None") : Keyboard.getKeyName(mod.getKey());
-            UiFont.get().drawStringWithShadow(key == null ? String.valueOf(mod.getKey()) : key,
-                    left() + panelWidth() - 169, y + 7, conflicts.isEmpty() ? theme.accent : 0xFFFF8D9B);
-            UiFont.get().drawStringWithShadow(ClientLanguage.bindMode(mod.getBindMode()), left() + panelWidth() - 65, y + 7, theme.muted);
-            if (hovered && !conflicts.isEmpty()) {
-                StringBuilder text = new StringBuilder(ClientLanguage.ui("Conflict") + ": ");
-                for (int i = 0; i < conflicts.size(); i++) {
-                    if (i > 0) text.append(", "); text.append(ClientLanguage.module(conflicts.get(i)));
+
+    @Override
+    public void drawScreen(int mx, int my, float partialTicks) {
+        long now = System.nanoTime();
+        float dt = UiAnim.deltaMs(lastFrameNanos, now);
+        lastFrameNanos = now;
+
+        if (UiContext.defaultBackend() == null) VkUiRenderer.installDefault();
+        try (UiContext.Scope frame = UiContext.begin(VkUiRenderer.currentViewport())) {
+            TonalScheme s = MeowTheme.scheme();
+            UiFont font = UiFont.get();
+            MeowTheme.backdrop(width, height);
+
+            int l = left(), t = top(), pw = panelWidth(), ph = height - 32;
+            MeowTheme.glassPanel(l, t, pw, ph, 16);
+
+            font.drawString(FontAtlas.TextStyle.SUBTITLE, ClientLanguage.ui("Key bindings"), l + 16, t + 11, s.onSurface);
+            searchField.setPlaceholder(ClientLanguage.ui("Search"));
+            searchField.update(dt, mx, my, l + 14, t + 27, pw - 28, 22);
+            searchField.draw(l + 14, t + 27, pw - 28, 22, mx, my);
+
+            List<Mod> mods = modules();
+            int listTop = t + 56;
+            int listH = Math.max(24, bottom() - listTop);
+            scroller.setBounds(listH, mods.size() * ROW_STRIDE);
+            scroller.update(dt);
+            int scroll = scroller.intValue();
+
+            String conflictBanner = null;
+            try (UiClip clip = new UiClip(l + 12, listTop, pw - 28, listH)) {
+                for (int i = 0; i < mods.size(); i++) {
+                    Mod mod = mods.get(i);
+                    int ry = listTop + i * ROW_STRIDE - scroll;
+                    if (ry + 25 < listTop || ry > listTop + listH) continue;
+                    boolean hovered = mx >= l + 14 && mx < l + pw - 20 && my >= Math.max(listTop, ry)
+                            && my < Math.min(listTop + listH, ry + 24);
+                    List<Mod> conflicts = KeyBindings.conflicts(mod, MeowClient.modManager.getMods());
+                    DrawUtil.drawRoundedRect(l + 14, ry, pw - 34, 24, 8, hovered ? s.surfaceHigh : s.surface);
+                    if (capturing == mod) {
+                        DrawUtil.drawRoundedOutline(l + 14, ry, pw - 34, 24, 8, 1.0, s.primary);
+                    } else if (!conflicts.isEmpty()) {
+                        DrawUtil.drawRoundedOutline(l + 14, ry, pw - 34, 24, 8, 0.85, TonalScheme.withAlpha(s.error, 160));
+                    }
+
+                    font.drawString(font.trimStringToWidth(ClientLanguage.module(mod), pw - 196),
+                            l + 22, font.centeredY(ry, 24), s.onSurface);
+
+                    String key = capturing == mod ? ClientLanguage.ui("Press key...")
+                            : mod.getKey() == 0 ? ClientLanguage.ui("None") : Keyboard.getKeyName(mod.getKey());
+                    if (key == null) key = String.valueOf(mod.getKey());
+                    int keyPillBg = capturing == mod ? s.primaryContainer
+                            : (!conflicts.isEmpty() ? TonalScheme.withAlpha(s.error, 55) : s.surfaceHighest);
+                    int keyPillFg = capturing == mod ? s.onPrimaryContainer
+                            : (!conflicts.isEmpty() ? s.error : (mod.getKey() == 0 ? s.onSurfaceVariant : s.primary));
+                    UiControls.pill(l + pw - 168, ry + 5, 74, 14, key, keyPillBg, keyPillFg, 0);
+
+                    String bindLabel = ClientLanguage.bindMode(mod.getBindMode());
+                    UiControls.pill(l + pw - 86, ry + 5, 58, 14, bindLabel, s.surfaceLowest, s.onSurfaceVariant, s.outlineVariant);
+
+                    if (hovered && !conflicts.isEmpty()) {
+                        StringBuilder text = new StringBuilder(ClientLanguage.ui("Conflict") + ": ");
+                        for (int c = 0; c < conflicts.size(); c++) {
+                            if (c > 0) text.append(", ");
+                            text.append(ClientLanguage.module(conflicts.get(c)));
+                        }
+                        conflictBanner = text.toString();
+                    }
                 }
-                UiFont.get().drawStringWithShadow(UiFont.get().trimStringToWidth(text.toString(), panelWidth() - 100), left() + 14, height - 30, 0xFFFF8D9B);
             }
+            scroller.drawScrollbar(l + pw - 14, listTop, 2.5f, false);
+
+            if (conflictBanner != null) {
+                font.drawString(FontAtlas.TextStyle.CAPTION,
+                        font.trimStringToWidth(FontAtlas.TextStyle.CAPTION, conflictBanner, pw - 108),
+                        l + 16, height - 32, s.error);
+            }
+
+            boolean backHover = mx >= l + pw - 82 && mx < l + pw - 14 && my >= height - 41 && my < height - 17;
+            DrawUtil.drawRoundedRect(l + pw - 82, height - 41, 68, 24, 12, backHover ? s.surfaceHigh : s.surface);
+            DrawUtil.drawRoundedOutline(l + pw - 82, height - 41, 68, 24, 12, 0.8, s.outlineVariant);
+            font.drawAligned(FontAtlas.TextStyle.BODY, ClientLanguage.ui("Back"),
+                    l + pw - 48, font.centeredY(height - 41, 24), s.onSurface, false, FontAtlas.ALIGN_CENTER);
         }
-        if (mods.size() > rows()) {
-            int track = rows() * 25;
-            int thumb = Math.max(14, track * rows() / mods.size());
-            int offset = (track - thumb) * scroll / (mods.size() - rows());
-            DrawUtil.drawRoundedRect(left() + panelWidth() - 6, top() + 56 + offset, 2, thumb, 1, theme.accent);
-        }
-        DrawUtil.drawRoundedRect(left() + panelWidth() - 80, height - 39, 66, 23, 6, theme.card);
-        UiFont.get().drawStringWithShadow(ClientLanguage.ui("Back"), left() + panelWidth() - 66, height - 31, theme.text);
     }
-    @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
-        if (button == 0 && mx >= left() + panelWidth() - 80 && mx < left() + panelWidth() - 14 && my >= height - 39 && my < height - 16) {
-            mc.displayGuiScreen(parent); return;
+
+    @Override
+    protected void mouseClicked(int mx, int my, int button) throws IOException {
+        int l = left(), t = top(), pw = panelWidth();
+        if (button == 0 && mx >= l + pw - 82 && mx < l + pw - 14 && my >= height - 41 && my < height - 17) {
+            mc.displayGuiScreen(parent);
+            return;
         }
-        if (capturing != null) { capturing = null; return; }
-        search.mouseClicked(mx, my, button);
-        List<Mod> mods = modules();
-        int row = (my - top() - 56) / 25;
-        if (my < top() + 56 || row >= rows() || row + scroll >= mods.size()
-                || mx < left() + 9 || mx > left() + panelWidth() - 9) return;
-        Mod mod = mods.get(row + scroll);
-        if (button == 1) MeowClient.modManager.setBinding(mod, 0, mod.getBindMode());
-        else if (button == 0 && mx >= left() + panelWidth() - 80) {
-            MeowClient.modManager.setBinding(mod, mod.getKey(), KeyBindings.nextMode(mod.getBindMode()));
-        } else if (button == 0) { capturing = mod; search.setFocused(false); }
-    }
-    @Override protected void keyTyped(char character, int key) throws IOException {
         if (capturing != null) {
-            if (key != Keyboard.KEY_ESCAPE) MeowClient.modManager.setBinding(capturing,
-                    key == Keyboard.KEY_DELETE || key == Keyboard.KEY_BACK ? 0 : key, capturing.getBindMode());
-            capturing = null; return;
+            capturing = null;
+            return;
         }
-        if (key == Keyboard.KEY_ESCAPE) { mc.displayGuiScreen(parent); return; }
-        if (search.textboxKeyTyped(character, key)) { scroll = 0; return; }
-        if (key == Keyboard.KEY_UP) scroll--;
-        if (key == Keyboard.KEY_DOWN) scroll++;
-        clamp();
+        if (searchField.mouseClicked(mx, my, button, l + 14, t + 27, pw - 28, 22)) {
+            scroller.reset();
+            return;
+        }
+        int listTop = t + 56;
+        int listH = Math.max(24, bottom() - listTop);
+        if (my < listTop || my >= listTop + listH || mx < l + 14 || mx >= l + pw - 20) return;
+        List<Mod> mods = modules();
+        int index = (my - listTop + scroller.intValue()) / ROW_STRIDE;
+        if (index < 0 || index >= mods.size()) return;
+        Mod mod = mods.get(index);
+        if (button == 1) {
+            MeowClient.modManager.setBinding(mod, 0, mod.getBindMode());
+        } else if (button == 0 && mx >= l + pw - 88) {
+            MeowClient.modManager.setBinding(mod, mod.getKey(), KeyBindings.nextMode(mod.getBindMode()));
+        } else if (button == 0) {
+            capturing = mod;
+            searchField.setFocused(false);
+        }
     }
-    @Override public void handleMouseInput() throws IOException {
+
+    @Override
+    protected void keyTyped(char character, int key) throws IOException {
+        if (capturing != null) {
+            if (key != Keyboard.KEY_ESCAPE) {
+                MeowClient.modManager.setBinding(capturing,
+                        key == Keyboard.KEY_DELETE || key == Keyboard.KEY_BACK ? 0 : key, capturing.getBindMode());
+            }
+            capturing = null;
+            return;
+        }
+        if (searchField.isFocused()) {
+            String before = searchField.getText();
+            searchField.keyTyped(character, key);
+            if (!before.equals(searchField.getText())) scroller.reset();
+            return;
+        }
+        if (key == Keyboard.KEY_ESCAPE) {
+            mc.displayGuiScreen(parent);
+            return;
+        }
+        if (key == Keyboard.KEY_UP) scroller.wheel(120, ROW_STRIDE);
+        if (key == Keyboard.KEY_DOWN) scroller.wheel(-120, ROW_STRIDE);
+    }
+
+    @Override
+    public void handleMouseInput() throws IOException {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel != 0) { scroll += wheel < 0 ? 3 : -3; clamp(); }
+        if (wheel != 0) scroller.wheel(wheel, ROW_STRIDE * 2.5f);
     }
-    @Override public void updateScreen() { search.updateCursorCounter(); }
-    @Override public void onGuiClosed() { if (MeowClient.configManager != null) MeowClient.configManager.save(); }
-    @Override public boolean doesGuiPauseGame() { return false; }
+
+    @Override
+    public void onGuiClosed() {
+        searchField.setFocused(false);
+        if (MeowClient.configManager != null) MeowClient.configManager.save();
+    }
+
+    @Override
+    public boolean doesGuiPauseGame() {
+        return false;
+    }
 }

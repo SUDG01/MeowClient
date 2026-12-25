@@ -78,6 +78,15 @@ public class ModConfig extends Config {
                         // Keep the module's default binding for an unknown mode.
                     }
                 }
+                if (modJson.has("arrayList")) {
+                    try {
+                        mod.setShownInArrayList(modJson.get("arrayList").getAsBoolean());
+                    } catch (RuntimeException ignored) {
+                        mod.setShownInArrayList(true);
+                    }
+                } else {
+                    mod.setShownInArrayList(true);
+                }
                 JsonElement values = modJson.get("values");
                 if (values != null && values.isJsonObject()) {
                     JsonObject settings = values.getAsJsonObject();
@@ -166,6 +175,7 @@ public class ModConfig extends Config {
                     && (mod.isEnable() || pendingEnabled.contains(mod)));
             entry.addProperty("key", mod.getKey());
             entry.addProperty("bindMode", mod.getBindMode().name());
+            entry.addProperty("arrayList", mod.isShownInArrayList());
             JsonObject settings = new JsonObject();
             for (Value<?> value : mod.getValues()) saveValue(settings, value);
             if (settings.entrySet().size() > 0) entry.add("values", settings);

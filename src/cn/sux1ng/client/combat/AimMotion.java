@@ -22,18 +22,38 @@ public final class AimMotion {
             yaw = cameraYaw; pitch = cameraPitch;
         }
         float errorYaw = wrap(intendedYaw - yaw), errorPitch = clamp(intendedPitch, -90, 90) - pitch;
+        float factor = sensitivity * 0.6f + 0.2f;
+        float unit = factor * factor * factor * 8f * 0.15f;
+
+        // Instant / near-zero smoothness path: bypass inertial ramp and turn directly up to maxSpeed (up to 360°/tick).
+        if (smoothness <= 0.5f) {
+            float wantedYaw = errorYaw;
+            float wantedPitch = errorPitch;
+            float length = (float) Math.hypot(wantedYaw, wantedPitch);
+            if (length > maxSpeed && maxSpeed > 0f) {
+                wantedYaw *= maxSpeed / length;
+                wantedPitch *= maxSpeed / length;
+            }
+            float stepYaw = quantize(wantedYaw, errorYaw, unit);
+            float stepPitch = quantize(wantedPitch, errorPitch, unit);
+            velocityYaw = stepYaw;
+            velocityPitch = stepPitch;
+            yaw += stepYaw;
+            pitch = clamp(pitch + stepPitch, -90, 90);
+            return new float[]{yaw, pitch};
+        }
+
         float gain = "Lock".equals(mode) ? 0.85f : 1f / (1f + smoothness * ("Silent".equals(mode) ? 0.10f : 0.14f));
         float wantedYaw = errorYaw * gain, wantedPitch = errorPitch * gain;
         float length = (float)Math.hypot(wantedYaw, wantedPitch);
         if (length > maxSpeed) { wantedYaw *= maxSpeed / length; wantedPitch *= maxSpeed / length; }
-        float acceleration = Math.max(0.5f, maxSpeed * ("Lock".equals(mode) ? 0.45f : 0.22f));
+        float accelFactor = "Lock".equals(mode) ? 0.45f : (smoothness <= 5f ? 0.65f : 0.22f);
+        float acceleration = Math.max(0.5f, maxSpeed * accelFactor);
         velocityYaw = approach(velocityYaw, wantedYaw, acceleration);
         velocityPitch = approach(velocityPitch, wantedPitch, acceleration);
         float speed = (float)Math.hypot(velocityYaw, velocityPitch);
         if (speed > maxSpeed) { velocityYaw *= maxSpeed / speed; velocityPitch *= maxSpeed / speed; }
         float stepYaw = matchingStep(velocityYaw, errorYaw), stepPitch = matchingStep(velocityPitch, errorPitch);
-        float factor = sensitivity * 0.6f + 0.2f;
-        float unit = factor * factor * factor * 8f * 0.15f;
         stepYaw = quantize(stepYaw, errorYaw, unit); stepPitch = quantize(stepPitch, errorPitch, unit);
         yaw += stepYaw; pitch = clamp(pitch + stepPitch, -90, 90);
         return new float[]{yaw, pitch};

@@ -98,6 +98,29 @@ public class R8VisualRegressionTest {
             settings.click(30,15,0);settings.blur();
             require(!settings.key('x',Keyboard.KEY_X),"key capture consumed input after blur");
 
+            // Clicking an option in an open CSGOGui ModeValue popup (Style -> Panels) must select it
+            // without falling through to the overlapping Theme row underneath.
+            ClickGUIMod.style.setValue("CSGO");
+            mc.displayWidth=1280;mc.displayHeight=800;
+            Window popupWin=new Window();mc.displayGuiScreen(popupWin);overlay();popupWin.drawScreen(-1,-1,1);
+            int px=(Integer)field(popupWin,"x").get(popupWin),py=(Integer)field(popupWin,"y").get(popupWin);
+            int pSide=(Integer)field(popupWin,"side").get(popupWin),pList=(Integer)field(popupWin,"listWidth").get(popupWin);
+            int pStep=Math.max(16,Math.min(29,((Integer)field(popupWin,"h").get(popupWin)-99)/Category.values().length));
+            popupWin.mouseClicked(px+20,py+52+Category.DRAW.ordinal()*pStep,0);
+            overlay();popupWin.drawScreen(-1,-1,1);
+            require(field(popupWin,"selected").get(popupWin) instanceof ClickGUIMod,"DRAW category did not select ClickGUI");
+            int detailX=px+pSide+pList+14;
+            // Style row is after Key(26) + Bind(26) = y + 84 + 52
+            popupWin.mouseClicked(detailX+80,py+84+52+16,0);
+            ModuleSettings winSettings=(ModuleSettings)field(popupWin,"settings").get(popupWin);
+            require(winSettings.hasOpenMenu(),"Style click did not open ModeValue popup");
+            float popX=(Float)field(winSettings,"menuX").get(winSettings),popY=(Float)field(winSettings,"menuY").get(winSettings);
+            // Click first option ("Panels" / "Dropdown") directly above the Theme row
+            popupWin.mouseClicked((int)(popX+24),(int)(popY+12),0);
+            require(ClickGUIMod.style.is("Dropdown"),"Style popup click failed to switch to Panels/Dropdown");
+            require(!winSettings.hasOpenMenu(),"Style popup click leaked through and opened Theme underneath");
+            ClickGUIMod.style.setValue("CSGO");
+
             // With every real module listed, 320x240 still contains the entire list and editor bounds.
             mc.displayWidth=640;mc.displayHeight=480;
             Map<Mod,Boolean> enabled=new IdentityHashMap<>();

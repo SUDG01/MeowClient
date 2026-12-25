@@ -1,12 +1,14 @@
 package cn.sux1ng.client.mod.mods.render;
 
-import cn.sux1ng.client.ui.UiFont;
-
 import cn.sux1ng.client.events.EventTarget;
 import cn.sux1ng.client.events.impl.AttackEvent;
 import cn.sux1ng.client.mod.Category;
 import cn.sux1ng.client.mod.Mod;
+import cn.sux1ng.client.render.ui.TonalScheme;
 import cn.sux1ng.client.targeting.TargetRules;
+import cn.sux1ng.client.ui.MeowTheme;
+import cn.sux1ng.client.ui.UiFont;
+import cn.sux1ng.client.util.DrawUtil;
 import cn.sux1ng.client.util.RenderState;
 import cn.sux1ng.client.value.ColorValue;
 import cn.sux1ng.client.value.NumberValue;
@@ -28,7 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
-/** Displays observed health loss after a local attack attempt. */
+/** Displays NeoRaven frosted floating damage pop-ins after observed health loss. */
 public class DamageParticlesMod extends Mod {
     private static final long CONFIRMATION_MS = 750;
     private static final int MAX_ENTRIES = 64;
@@ -128,24 +130,66 @@ public class DamageParticlesMod extends Mod {
         if (particles.isEmpty()) return;
         RenderManager rm = mc.getRenderManager();
         Color color = textColor.getColor();
+        TonalScheme s = MeowTheme.scheme();
+        UiFont font = UiFont.get();
         try (RenderState state = RenderState.capture()) {
             RenderState.setupWorldEffect();
-            GlStateManager.enableTexture2D();
             for (DamageParticle particle : particles) {
-                float progress = Math.max(0, (now - particle.startTime) / (float) maxAge);
-                int alpha = (int) ((1 - progress) * color.getAlpha());
+                float progress = Math.max(0f, Math.min(1f, (now - particle.startTime) / (float) maxAge));
+                float fade = 1.0f - progress * progress;
+                int alpha = (int) (fade * color.getAlpha());
                 // Vanilla font fallback interprets tiny alpha values as fully opaque.
                 if (alpha < 5) continue;
+
+                // Smooth NeoRaven pop-in overshoot (0 -> 0.14) followed by gentle hover lift
+                float popScale;
+                if (progress < 0.12f) {
+                    float t = progress / 0.12f;
+                    popScale = 0.65f + t * 0.53f;
+                } else if (progress < 0.24f) {
+                    float t = (progress - 0.12f) / 0.12f;
+                    popScale = 1.18f - t * 0.18f;
+                } else {
+                    popScale = 1.0f - (progress - 0.24f) * 0.12f;
+                }
+                double easeLift = 1.0 - Math.pow(1.0 - progress, 2.2);
+
                 GlStateManager.pushMatrix();
-                GlStateManager.translate(particle.x - rm.renderPosX,
-                        particle.y + progress * 1.1 - rm.renderPosY, particle.z - rm.renderPosZ);
+                GlStateManager.translate(
+                        particle.x - rm.renderPosX,
+                        particle.y + easeLift * 1.15 - rm.renderPosY,
+                        particle.z - rm.renderPosZ);
                 GlStateManager.rotate(-rm.playerViewY, 0, 1, 0);
                 GlStateManager.rotate(rm.playerViewX * (mc.gameSettings.thirdPersonView == 2 ? -1 : 1), 1, 0, 0);
-                float scale = fontSize.getValue().floatValue() * 0.02f;
+                float scale = fontSize.getValue().floatValue() * 0.02f * popScale;
                 GlStateManager.scale(-scale, -scale, scale);
+
                 String text = format.format(particle.value);
-                UiFont.get().drawStringWithShadow(text, -UiFont.get().getStringWidth(text) / 2f, 0,
-                        new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha).getRGB());
+                int textW = font.getStringWidth(text);
+                double pillW = textW + 10.0;
+                double pillH = 13.0;
+                double pillX = -pillW * 0.5;
+                double pillY = -2.5;
+
+                // Subtle frosted NeoRaven badge with severity-tinted rim
+                int rimRgb = particle.value >= 6.0f
+                        ? 0xFFFF6888
+                        : (particle.value >= 3.5f ? 0xFFFFC178 : color.getRGB());
+                if (particle.value >= 6.0f) {
+                    DrawUtil.drawBloom(pillX, pillY, pillW, pillH, 4.5, 4.0,
+                            TonalScheme.withAlpha(rimRgb, (int) (alpha * 0.30f)));
+                }
+                DrawUtil.drawRoundedRect(pillX, pillY, pillW, pillH, 4.5,
+                        TonalScheme.withAlpha(s.surfaceLow, (int) (alpha * 0.78f)));
+                DrawUtil.drawRoundedOutline(pillX, pillY, pillW, pillH, 4.5, 0.75,
+                        TonalScheme.withAlpha(rimRgb, (int) (alpha * 0.85f)));
+
+                GlStateManager.enableTexture2D();
+                int textRgb = particle.value >= 6.0f
+                        ? TonalScheme.withAlpha(DrawUtil.blend(color.getRGB(), 0xFFFFE0A3, 0.32f), alpha)
+                        : new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha).getRGB();
+                font.drawStringWithShadow(text, -textW / 2f, 0f, textRgb);
+                GlStateManager.disableTexture2D();
                 GlStateManager.popMatrix();
             }
         }

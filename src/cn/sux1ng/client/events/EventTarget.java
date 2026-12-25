@@ -5,9 +5,14 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-// 标记这个注解只能用在方法上
+/**
+ * Marks a single-parameter event handler method for {@link EventManager#register(Object)}.
+ * Supports priority ordering (higher runs first) and optional cancellation filtering.
+ */
 @Target(ElementType.METHOD)
-// 标记这个注解在运行时依然存在(反射需要)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface EventTarget {
+    int priority() default EventPriority.NORMAL;
+
+    boolean ignoreCancelled() default false;
 }

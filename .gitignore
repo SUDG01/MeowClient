@@ -3,6 +3,9 @@ out/
 
 ### Minecraft Runtime ###
 jars/
+MeowClient/
+cache/
+logs/
 
 ### Reference Client ###
 Reversal/

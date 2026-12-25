@@ -1,6 +1,7 @@
 package cn.sux1ng.client.config.configs;
 
 import cn.sux1ng.client.config.Config;
+import cn.sux1ng.client.gui.ClickGuiState;
 import cn.sux1ng.client.ui.ClientLanguage;
 import cn.sux1ng.client.ui.HudLayout;
 import cn.sux1ng.client.input.HighPollingInput;
@@ -27,6 +28,7 @@ public class ClientConfig extends Config {
         } catch (IOException | RuntimeException failure) {
             ClientLanguage.setChinese(false);
             HudLayout.resetAll();
+            ClickGuiState.reset();
             HighPollingInput.setEnabled(true);
             System.err.println("Client settings load failed: " + failure.getMessage());
         }
@@ -35,6 +37,7 @@ public class ClientConfig extends Config {
     public void loadFrom(Path path) throws IOException {
         ClientLanguage.setChinese(false);
         HudLayout.resetAll();
+        ClickGuiState.reset();
         HighPollingInput.setEnabled(true);
         if (!Files.exists(path)) return;
         JsonElement parsed = new JsonParser().parse(new String(Files.readAllBytes(path), StandardCharsets.UTF_8));
@@ -43,6 +46,10 @@ public class ClientConfig extends Config {
         if (object.has("Chinese")) ClientLanguage.setChinese(object.get("Chinese").getAsBoolean());
         if (object.has("RawInput")) HighPollingInput.setEnabled(object.get("RawInput").getAsBoolean());
         if (object.has("HUD") && object.get("HUD").isJsonObject()) HudLayout.restore(object.getAsJsonObject("HUD"));
+        if (object.has("ClickGUI") && object.get("ClickGUI").isJsonObject()) ClickGuiState.restore(object.getAsJsonObject("ClickGUI"));
+        if (object.has("ActiveProfile") && cn.sux1ng.client.MeowClient.configManager != null) {
+            cn.sux1ng.client.MeowClient.configManager.setActiveProfileName(object.get("ActiveProfile").getAsString());
+        }
     }
 
     @Override
@@ -60,6 +67,10 @@ public class ClientConfig extends Config {
         object.addProperty("Chinese", ClientLanguage.isChinese());
         object.addProperty("RawInput", HighPollingInput.isEnabled());
         object.add("HUD", HudLayout.serialize());
+        object.add("ClickGUI", ClickGuiState.serialize());
+        if (cn.sux1ng.client.MeowClient.configManager != null) {
+            object.addProperty("ActiveProfile", cn.sux1ng.client.MeowClient.configManager.getActiveProfile());
+        }
         Path temporary = Files.createTempFile(path.getParent(), "Client-", ".tmp");
         try {
             Files.write(temporary, new GsonBuilder().setPrettyPrinting().create()

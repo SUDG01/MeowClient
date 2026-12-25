@@ -224,6 +224,133 @@ public class R7CombatRegressionTest {
             aura.autoBlock.setValue(false); connection.packets.clear(); tick();
             require(!player.isUsingItem() && count(C07PacketPlayerDigging.class) == 1, "owned block was not cleanly released");
         });
+        check("BlockRange starts holding sword block before target enters attack Range and releases cleanly", () -> {
+            setup();
+            aura.range.setValue(3.6);
+            aura.blockRange.setValue(6.0);
+            aura.autoBlock.setValue(true);
+            aura.autoBlockMode.setValue("Vanilla");
+            Target approaching = target(1, 0, 5.0);
+            world.loadedEntityList.add(approaching);
+            player.inventory.mainInventory[0] = new ItemStack(Items.iron_sword);
+            for (int i = 0; i < 5; i++) tick();
+            require(attacks() == 0, "BlockRange attacked target outside attack Range: " + attacks());
+            require(aura.getTarget() == null && aura.getBlockTarget() == approaching, "expected proactive blockTarget without attack target");
+            require(player.isUsingItem() && aura.ownsAutomaticBlock(player) && KillAuraMod.isHoldingAutomaticBlock(player),
+                    "proactive BlockRange did not hold automatic sword block");
+            require(count(C08PacketPlayerBlockPlacement.class) == 1, "proactive block should hold steadily instead of spamming C08");
+            // Move enemy out of BlockRange -> must release sword block cleanly
+            approaching.posZ = 8.5;
+            approaching.setEntityBoundingBox(new AxisAlignedBB(-0.3, 0, 8.2, 0.3, 1.8, 8.8));
+            connection.packets.clear();
+            tick();
+            require(!player.isUsingItem() && !aura.ownsAutomaticBlock(player) && count(C07PacketPlayerDigging.class) == 1,
+                    "leaving BlockRange did not cleanly release sword block");
+        });
+        check("BlockRange respects walls and supports Fake AutoBlock mode", () -> {
+            setup();
+            aura.range.setValue(3.6);
+            aura.blockRange.setValue(6.0);
+            aura.autoBlock.setValue(true);
+            aura.throughWalls.setValue(false);
+            world.wall = true;
+            Target behindWall = target(1, 0, 5.0);
+            world.loadedEntityList.add(behindWall);
+            player.inventory.mainInventory[0] = new ItemStack(Items.iron_sword);
+            for (int i = 0; i < 4; i++) tick();
+            require(!player.isUsingItem() && !aura.isFakeBlocking(), "BlockRange blocked through a solid wall");
+
+            world.wall = false;
+            aura.autoBlockMode.setValue("Fake");
+            connection.packets.clear();
+            for (int i = 0; i < 4; i++) tick();
+            require(aura.isFakeBlocking() && KillAuraMod.isFakeBlockingNow(), "Fake AutoBlock did not activate inside BlockRange");
+            require(count(C08PacketPlayerBlockPlacement.class) == 0, "Fake AutoBlock should not send C08 placement packets");
+        });
+        check("NeoRaven AnimationsMod styles, slowDown swing duration, and local block-swing restart", () -> {
+            setup();
+            cn.sux1ng.client.mod.mods.render.AnimationsMod anim = new cn.sux1ng.client.mod.mods.render.AnimationsMod();
+            MeowClient.modManager.getMods().add(anim);
+            anim.setEnable(true);
+            require("Slide".equals(anim.mode.getValue()), "default NeoRaven animation mode must be Slide");
+            require(anim.mode.getModes().length == 7, "expected all 7 NeoRaven block styles");
+            require(anim.equipArg(0.4f) == 0.0f && anim.swingArg(0.5f) == 0.0f, "Slide equip/swing args mismatch");
+            anim.mode.setValue("1.7");
+            require(Math.abs(anim.equipArg(0.5f) - 0.2f) < 1e-5f && anim.swingArg(0.5f) == 0.5f, "1.7 equip/swing args mismatch");
+            anim.mode.setValue("Exhibition");
+            require(Math.abs(anim.equipArg(0.5f) - 0.25f) < 1e-5f && anim.swingArg(0.5f) == 0.0f, "Exhibition equip/swing args mismatch");
+            anim.mode.setValue("Wingy");
+            require(Math.abs(anim.equipArg(0.5f) - 0.5f) < 1e-5f && anim.swingArg(0.5f) == 0.5f, "Wingy equip/swing args mismatch");
+
+            anim.slowDown.setValue(false);
+            require(cn.sux1ng.client.mod.mods.render.AnimationsMod.resolveSwingDuration(player, 6) == 6, "vanilla swing duration should stay 6");
+            anim.slowDown.setValue(true);
+            anim.slowStrength.setValue(6.0);
+            require(cn.sux1ng.client.mod.mods.render.AnimationsMod.resolveSwingDuration(player, 6) == 16, "slowDown swing duration must equal 10 + slowStrength");
+
+            ItemStack sword = new ItemStack(Items.iron_sword);
+            player.inventory.mainInventory[0] = sword;
+            player.setItemInUse(sword, 72000);
+            player.isSwingInProgress = false;
+            player.swingProgressInt = 0;
+            connection.packets.clear();
+            cn.sux1ng.client.mod.mods.render.AnimationsMod.swingWhileBlocking(mc);
+            require(player.isSwingInProgress && player.swingProgressInt == -1, "swingWhileBlocking did not restart local swing");
+            require(count(C0APacketAnimation.class) == 0, "swingWhileBlocking must stay purely local and send no packets");
+
+            // 1.7 HitColor (Classic1.7, Custom, Theme, Rainbow, HitFade, ArmorHitColor) & 1.7 PvP feel checks
+            require(anim.hitColor.getValue() && anim.armorHitColor.getValue(), "HitColor & ArmorHitColor should default enabled");
+            require(cn.sux1ng.client.mod.mods.render.AnimationsMod.isArmorHitColorActive(), "ArmorHitColor must be active when enabled");
+            float[] classicRgba = cn.sux1ng.client.mod.mods.render.AnimationsMod.resolveHitColor(player, 0f);
+            require(classicRgba[0] > 0.95f && classicRgba[1] < 0.2f && classicRgba[3] > 0.35f, "Classic1.7 HitColor should be vivid crimson");
+            anim.hitColorMode.setValue("Custom");
+            anim.hitColorRgb.setColor(new java.awt.Color(40, 200, 255));
+            anim.hitAlpha.setValue(0.60);
+            anim.hitFade.setValue(false);
+            float[] customRgba = cn.sux1ng.client.mod.mods.render.AnimationsMod.resolveHitColor(player, 0f);
+            float fullAlpha = customRgba[3];
+            require(Math.abs(customRgba[0] - 40f / 255f) < 0.02f && Math.abs(customRgba[2] - 1.0f) < 0.02f
+                    && Math.abs(fullAlpha - 0.60f) < 0.01f, "Custom HitColor RGB/alpha mismatch");
+            anim.hitFade.setValue(true);
+            player.maxHurtTime = 10;
+            player.hurtTime = 2;
+            float[] fadedRgba = cn.sux1ng.client.mod.mods.render.AnimationsMod.resolveHitColor(player, 0f);
+            require(fadedRgba[3] < fullAlpha * 0.5f, "HitFade must decay alpha as hurtTime decreases");
+
+            // PunchWhileUsing on food (eating) stays client-local with zero packets
+            ItemStack apple = new ItemStack(Items.apple);
+            player.setItemInUse(apple, 32);
+            player.isSwingInProgress = false;
+            player.swingProgressInt = 0;
+            connection.packets.clear();
+            anim.punchWhileUsing.setValue(true);
+            cn.sux1ng.client.mod.mods.render.AnimationsMod.swingWhileBlocking(mc);
+            require(player.isSwingInProgress && player.swingProgressInt == -1, "PunchWhileUsing should allow client-local swing while eating");
+            require(count(C0APacketAnimation.class) == 0, "PunchWhileUsing must never send C0A packets");
+
+            // SmoothSneak eases smoothly between standing 1.62 and crouching 1.54
+            cn.sux1ng.client.mod.mods.render.AnimationsMod.resetSmoothSneakState();
+            float standEye = cn.sux1ng.client.mod.mods.render.AnimationsMod.smoothEyeHeight(player, 1.62f);
+            require(Math.abs(standEye - 1.62f) < 1e-4f, "Initial smoothEyeHeight must snap to current eye height");
+            try { Thread.sleep(20); } catch (InterruptedException ignored) {}
+            float midEye = cn.sux1ng.client.mod.mods.render.AnimationsMod.smoothEyeHeight(player, 1.54f);
+            require(midEye < 1.62f && midEye > 1.54f, "SmoothSneak should ease smoothly between 1.62 and 1.54, got " + midEye);
+
+            // HurtCamScale, NoHeartFlash, NoEquipReset, OldThirdPersonBlock
+            anim.hurtCamScale.setValue(0.0);
+            require(cn.sux1ng.client.mod.mods.render.AnimationsMod.hurtCameraScale() == 0.0f, "HurtCamScale 0.0 must disable hurt tilt");
+            require(cn.sux1ng.client.mod.mods.render.AnimationsMod.isNoHeartFlashActive(), "NoHeartFlash should default active");
+            require(cn.sux1ng.client.mod.mods.render.AnimationsMod.isOldThirdPersonBlockActive(), "OldThirdPersonBlock should default active");
+            require(!cn.sux1ng.client.mod.mods.render.AnimationsMod.isNoEquipResetActive(), "NoEquipReset should default false");
+            anim.noEquipReset.setValue(true);
+            require(cn.sux1ng.client.mod.mods.render.AnimationsMod.isNoEquipResetActive(), "NoEquipReset toggle failed");
+            anim.setEnable(false);
+            require(!cn.sux1ng.client.mod.mods.render.AnimationsMod.isArmorHitColorActive(), "Disabled Animations must disable ArmorHitColor");
+            require(cn.sux1ng.client.mod.mods.render.AnimationsMod.hurtCameraScale() == 1.0f, "Disabled Animations must restore vanilla hurtCamScale=1.0");
+            float[] vanillaOff = cn.sux1ng.client.mod.mods.render.AnimationsMod.resolveHitColor(player, 0f);
+            require(vanillaOff[0] == 1.0f && vanillaOff[1] == 0.0f && Math.abs(vanillaOff[3] - 0.3f) < 1e-5f,
+                    "Disabled Animations must restore vanilla hurt color");
+        });
         if (aura != null) aura.setEnable(false);
         if (failures != 0) throw new AssertionError(failures + " R7 combat checks failed");
         System.out.println("R7 combat checks passed");

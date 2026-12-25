@@ -1,41 +1,55 @@
-package cn.sux1ng.client.ui.notification; // 改包名
+package cn.sux1ng.client.ui.notification;
 
+import cn.sux1ng.client.mod.mods.draw.LogoMod;
+import cn.sux1ng.client.mod.mods.draw.NotificationsMod;
+import cn.sux1ng.client.render.ui.UiContext;
+import cn.sux1ng.client.render.vulkan.VkUiRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
 
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class NotificationManager {
-    // 使用线程安全的 List，防止遍历时报错
     private static final CopyOnWriteArrayList<Notification> notifications = new CopyOnWriteArrayList<>();
 
-    // 发送通知的方法
     public static void show(String title, String description, NotificationType type) {
-        // 默认显示 2.5 秒，根据文字长度适当增加
-        long duration = 2000 + description.length() * 20L;
-        notifications.add(new Notification(title, description, type, duration));
-        while(notifications.size()>4) notifications.remove(0);
+        show(title, description, type, true);
     }
 
-    // 在 Render2D 事件中调用这个方法
+    public static void show(String title, String description, NotificationType type, boolean mirrorToIsland) {
+        if (mirrorToIsland) {
+            // Mirror module state alerts to the Dynamic Island capsule regardless of toast visibility.
+            LogoMod.notifyIsland(title, description, type != NotificationType.ERROR);
+        }
+        if (!NotificationsMod.isShowingNotifications()) {
+            return;
+        }
+        long duration = 2000 + (description == null ? 0 : description.length() * 20L);
+        notifications.add(new Notification(title, description, type, duration));
+        while (notifications.size() > 5) notifications.remove(0);
+    }
+
+    public static void clear() {
+        notifications.clear();
+    }
+
+    public static int activeCount() {
+        return notifications.size();
+    }
+
     public static void render() {
-        if (notifications.isEmpty()) return;
-
-        ScaledResolution sr = new ScaledResolution(Minecraft.getMinecraft());
-        // 初始 Y 坐标：屏幕右下角往上一点
-        float bottomY = sr.getScaledHeight() - 40;
-
-        for (Notification notification : notifications) {
-            // 渲染通知，并传入目标 Y 坐标
-            notification.render(bottomY);
-
-            // 如果通知已经跑出屏幕了，就从列表删除
-            if (notification.shouldDelete()) {
-                notifications.remove(notification);
+        if (!NotificationsMod.isShowingNotifications() || notifications.isEmpty()) return;
+        if (UiContext.defaultBackend() == null) VkUiRenderer.installDefault();
+        try (UiContext.Scope frame = UiContext.begin(VkUiRenderer.currentViewport())) {
+            ScaledResolution sr = new ScaledResolution(Minecraft.getMinecraft());
+            float bottomY = sr.getScaledHeight() - 42f;
+            for (Notification notification : notifications) {
+                notification.render(bottomY);
+                if (notification.shouldDelete()) {
+                    notifications.remove(notification);
+                }
+                bottomY -= (notification.cardHeight() + 6f);
             }
-
-            // 下一个通知的位置往上挪 (35 是高度 + 间距)
-            bottomY -= 42;
         }
     }
 }
